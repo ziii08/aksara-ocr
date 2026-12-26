@@ -62,11 +62,14 @@ class OCRModel(keras.Model):
             # 1. Forward pass to get logits [batch_size, time_steps, num_classes + 1]
             logits = self(images, training=True)
 
-            # 2. CTC loss
+            # 2. CTC loss (float32 even under mixed precision: the logits layer is float32)
             mean_loss = tf.reduce_mean(ctc_loss(labels, label_length, logits))
+            # with mixed precision the optimizer is a LossScaleOptimizer: scale up so fp16
+            # gradients do not underflow; apply_gradients scales them back (no-op in float32)
+            scaled_loss = self.optimizer.scale_loss(mean_loss)
 
         # 3. Compute gradients and apply
-        grads = tape.gradient(mean_loss, self.trainable_variables)
+        grads = tape.gradient(scaled_loss, self.trainable_variables)
         self.optimizer.apply_gradients(zip(grads, self.trainable_variables))
 
         # 4. Update and return loss metric
@@ -190,7 +193,7 @@ def create_model(
             x = layers.Bidirectional(layers.LSTM(head["lstm"], return_sequences=True), name=f"lstm{i}")(x)
 
     # Output logits (activation=None)
-    y_pred = layers.Dense(num_classes + 1, activation=None, name="dense2")(x)
+    y_pred = layers.Dense(num_classes + 1, activation=None, name="dense2", dtype="float32")(x)
 
     base_model = keras.Model(inputs=base_input, outputs=y_pred, name="crnn_base")
 

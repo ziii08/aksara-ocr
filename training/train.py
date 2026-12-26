@@ -288,6 +288,8 @@ def main() -> None:
     parser.add_argument("--initial-weights", type=str, default="", help="Checkpoint of a previous run to start from")
     parser.add_argument("--initial-labels", type=str, default="",
                         help="labels.json of --initial-weights (default: labels.json next to it, else the current labels)")
+    parser.add_argument("--mixed-precision", action="store_true", default=os.environ.get("MIXED_PRECISION") == "1",
+                        help="float16 compute on GPUs with tensor cores (T4); logits and CTC stay float32")
     parser.add_argument("--data-dir", type=str, default="", help="Generated dataset (default data/dataset/<script>)")
     parser.add_argument("--save-dir", type=str, default="", help="Checkpoints and exports (default checkpoints/<script>)")
     parser.add_argument("--export-dir", type=str, default="", help="Directory to copy checkpoints/logs after each epoch")
@@ -311,6 +313,9 @@ def main() -> None:
     steps = len(train_samples) // BATCH_SIZE
     print(f"train {len(train_samples)} lines ({steps} steps of {BATCH_SIZE}), val {len(val_samples)}", flush=True)
 
+    if args.mixed_precision:
+        keras.mixed_precision.set_global_policy("mixed_float16")
+        print("mixed precision: float16 compute, float32 weights, logits and loss", flush=True)
     training_model, _, base_model = create_model(vocab.num_classes, IMG_WIDTH, IMG_HEIGHT, args.script)
     # no XLA: the native CTC op does not support it
     training_model.compile(optimizer=keras.optimizers.Adam(args.lr, clipnorm=5.0, use_ema=True, ema_momentum=0.999),
