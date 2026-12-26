@@ -633,7 +633,7 @@ def run_pipeline(gray: np.ndarray, script: str, set_key: str, mode: str, debug: 
         if dotted:  # what is left of a dotted background; on clean images this would eat real marks
             line = remove_specks(line)
         spans = chunks_with_boxes(line) if mode == "app" else \
-            split_long_line(line) if mode == "auto" else [(0, line.shape[1])]
+            split_long_line(line, MAX_LINE_ASPECT * ocr.w / 512) if mode == "auto" else [(0, line.shape[1])]
         chunk_out, labels_line, prev_right, xs_line = [], [], None, []
         for (cx0, cx1) in spans:
             crop = line[:, cx0:cx1]

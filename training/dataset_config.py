@@ -14,7 +14,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 KNOBS = ("LIGHT_BG_RATIO", "CONTINUOUS_RATIO", "INFERENCE_LIKE_RATIO", "GLYPH_VARIATION_RATIO", "CLUTTER_RATIO",
          "SPELLING_VARIATION_RATIO", "REALISTIC_RATIO", "WIKISOURCE_RATIO", "OLD_PRINT_RATIO", "REAL_REPEAT",
-         "MINIMAL_PAIR_RATIO")
+         "MINIMAL_PAIR_RATIO", "IMG_WIDTH")
 
 
 def fingerprint(script: str, args: list[str]) -> str:

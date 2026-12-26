@@ -10,13 +10,14 @@ Image out: white ink on black, CANVAS_H x CANVAS_W, like every other training im
 from __future__ import annotations
 
 import functools
+import os
 import random
 
 import cv2
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
-CANVAS_H, CANVAS_W = 64, 512
+CANVAS_H, CANVAS_W = 64, int(os.environ.get("IMG_WIDTH", 512))
 DOT_LIMIT = 4.0
 
 

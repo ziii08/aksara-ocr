@@ -29,9 +29,9 @@ from aksara_ocr.vocab import ScriptVocab  # noqa: E402
 from training.architecture import create_model  # noqa: E402
 
 BATCH_SIZE = int(os.environ.get("BATCH_SIZE", 64))
-IMG_WIDTH = 512
+IMG_WIDTH = int(os.environ.get("IMG_WIDTH", 512))  # 768 -> 192 CTC steps (Codex review I8); data must match
 IMG_HEIGHT = 64
-MAX_LABEL_LEN = 96  # Maximum labels in one line image; CTC has 128 timesteps at 512px width.
+MAX_LABEL_LEN = IMG_WIDTH * 3 // 16  # labels per line: 96 at 512 px (128 CTC steps)
 TIME_STEPS = IMG_WIDTH // 4  # model output steps (stride 4)
 AUGMENT = os.environ.get("ONLINE_AUGMENT", "1") == "1"
 ARTIFACTS = ["latest_checkpoint.weights.h5", "crnn_checkpoint.weights.h5", "training_log.csv", "labels.json", "train_state.json",

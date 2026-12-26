@@ -113,9 +113,9 @@ def compatible_font_paths(script: str, font_paths: list[Path], labels: list[str]
 
 FONTS_MAP = {script: script_fonts(script) for script in ("jawa", "sunda")}
 
-CANVAS_W = 512
+CANVAS_W = int(os.environ.get("IMG_WIDTH", 512))  # must equal training/train.py IMG_WIDTH
 CANVAS_H = 64
-MAX_LABEL_LEN = 96
+MAX_LABEL_LEN = CANVAS_W * 3 // 16  # 96 at 512 px: CTC needs room for repeats and blanks
 DATA_DIR = PROJECT_ROOT / "data"
 
 
