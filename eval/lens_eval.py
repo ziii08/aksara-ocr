@@ -76,11 +76,14 @@ def main() -> None:
     ap.add_argument("--mode", default="auto")
     ap.add_argument("--all-text", action="store_true", help="script filter off")
     ap.add_argument("--no-ortho", action="store_true", help="plain greedy decoding (no orthography constraint)")
+    ap.add_argument("--auto", action="store_true", help="let the pipeline choose the script (as Lens does by default)")
+    ap.add_argument("--no-per-line", action="store_true", help="with --auto: one script for the whole image")
     ap.add_argument("--compare", type=Path, help="folder of an earlier run (preds.jsonl) for a paired bootstrap")
     ap.add_argument("--limit", type=int, default=0)
     a = ap.parse_args()
     a.set = a.set or default_set()
     pipeline.ORTHO_DECODE = not a.no_ortho
+    pipeline.PER_LINE_SCRIPT = not a.no_per_line
     man = nusaaksara(a.script)
     if a.limit:
         man = man[: a.limit]
@@ -90,7 +93,10 @@ def main() -> None:
     rows, t0 = [], time.time()
     for m in man:
         g = cv2.imread(str(DATA / m["file"]), cv2.IMREAD_GRAYSCALE)
-        r = pipeline.run_pipeline(g, a.script, a.set, a.mode, False, pipeline.DEFAULT_PREP, not a.all_text)
+        if a.auto:
+            r = pipeline.ocr_image(g, "auto", a.set, a.mode, pipeline.DEFAULT_PREP, not a.all_text)
+        else:
+            r = pipeline.run_pipeline(g, a.script, a.set, a.mode, False, pipeline.DEFAULT_PREP, not a.all_text)
         gt, pred = norm(a.script, m["transcription"]), norm(a.script, r["text"])
         lit_gt, lit_pred = literal(m["transcription"]), literal(r["text"])
         fixed = sum(c.get("orthography_fixed", False) for l in r["lines"] for c in l["chunks"])
@@ -98,14 +104,16 @@ def main() -> None:
                      "edits": levenshtein(gt, pred), "n": len(gt), "exact": gt == pred,
                      "literal_edits": levenshtein(lit_gt, lit_pred), "literal_n": len(lit_gt),
                      "literal_exact": lit_gt == lit_pred, "spaced_exact": lit_gt == lit_pred,
-                     "writable": orthography.is_valid(a.script, r["text"]), "ortho_fixed": fixed})
+                     "writable": orthography.is_valid(a.script, r["text"]), "ortho_fixed": fixed,
+                     "script_read": "+".join(r.get("scripts", [r["script"]]))})
     with open(out / "preds.jsonl", "w", encoding="utf-8") as f:
         for r in rows:
             f.write(json.dumps(r, ensure_ascii=False) + "\n")
     n, e = sum(r["n"] for r in rows), sum(r["edits"] for r in rows)
     ln, le = sum(r["literal_n"] for r in rows), sum(r["literal_edits"] for r in rows)
     pct = lambda k: 100 * sum(bool(r[k]) for r in rows) / max(len(rows), 1)  # noqa: E731
-    lines = [f"# Lens eval: {a.script}, model set {a.set}, mode {a.mode}, script filter {'off' if a.all_text else 'on'}, "
+    lines = [f"# Lens eval: {a.script}{' (auto)' if a.auto else ''}, model set {a.set}, mode {a.mode}, "
+             f"script filter {'off' if a.all_text else 'on'}, "
              f"orthography decoding {'off' if a.no_ortho else 'on'}",
              "", f"images: {len(rows)}, {time.time() - t0:.0f} s", "",
              f"- chars: **{100 * (1 - e / max(n, 1)):.2f}%** ({e} edits / {n})",
@@ -113,6 +121,10 @@ def main() -> None:
              f"- literal: chars {100 * (1 - le / max(ln, 1)):.2f}%, exact {pct('literal_exact'):.1f}%",
              f"- writable: {pct('writable'):.1f}% of outputs; lines re-read by the orthography decoder: "
              f"{sum(r['ortho_fixed'] for r in rows)}"]
+    if a.auto:
+        wrong = sum(r["script_read"] != a.script for r in rows)
+        lines.append(f"- script chosen automatically{'' if a.no_per_line else ' per line'}: {wrong} images not read "
+                     f"entirely as {a.script}")
     if a.compare:
         old = {json.loads(l)["file"]: json.loads(l) for l in (a.compare / "preds.jsonl").read_text(encoding="utf-8").splitlines()}
         point, lo, hi = bootstrap(rows, old)
