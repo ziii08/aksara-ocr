@@ -112,9 +112,10 @@ def segment_line_vertically(line: np.ndarray) -> list[np.ndarray]:
 
 # --------------------------------------------------------------------------- model
 class OCR:
-    def __init__(self, script: str, models: Path):
+    def __init__(self, script: str, models: Path | str):
+        models = Path(models)
         self.script = script
-        self.model_dir = Path(models)
+        self.model_dir = models
         data = json.loads((models / f"labels_{script}.json").read_text(encoding="utf-8"))
         self.labels = list(data["class_names"])
         self.label_to_char = dict(data.get("label_to_char", {}))
