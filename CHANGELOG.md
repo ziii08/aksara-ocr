@@ -6,6 +6,16 @@ versions follow [Semantic Versioning](https://semver.org/) for the code and the 
 
 ## [Unreleased]
 
+### Added
+- Script choice per line for `script="auto"`: on pages with one Javanese and one Sundanese line both
+  are read (Jawa line 18 -> 56 of 60, Sunda 42 -> 60), single-script pages unchanged.
+- Training: warm start that maps the output layer by label name (new classes no longer discard the
+  old output layer), `--mixed-precision`, configurable input width (`IMG_WIDTH`, e.g. 768).
+- `eval/lens_eval.py --auto` scores the automatic script choice.
+
+### Fixed
+- `OCR()` accepts a model folder given as a string.
+
 ## [2.5.0] - 2026-12-27
 
 First release as one repository (it replaces OCR-CRNN-AksaraJawa and OCR-CRNN-AksaraSunda).

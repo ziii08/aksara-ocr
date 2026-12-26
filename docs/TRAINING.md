@@ -49,6 +49,13 @@ python training/train.py --script jawa --epochs 15 --lr 2e-4 \
   `--initial-weights` starts a new schedule from another run; layers whose shape changed (a
   different number of labels) are initialised fresh.
 - `--time-limit-hours` fits the number of epochs into a time budget (Kaggle/Colab sessions).
+- `--initial-labels` gives the labels.json of `--initial-weights` when it is not next to the file.
+  When the label list changed (a class was added), the output layer is rebuilt per label by name:
+  old labels keep their weights, only new ones start fresh.
+- `--mixed-precision` (or `MIXED_PRECISION=1`): float16 compute on tensor-core GPUs (T4); weights,
+  logits and the CTC loss stay float32. Measure the speed and the CER against a float32 run once.
+- `IMG_WIDTH=768` (environment, for the generator *and* training): 192 CTC steps instead of 128, so
+  long lines keep more detail. A dataset made at one width cannot train another.
 - Outputs in `checkpoints/<script>/`: `crnn_checkpoint.weights.h5` (best), `latest_checkpoint.weights.h5`,
   `training_log.csv`, `labels.json`, `aksara_crnn.tflite` (best) and `aksara_crnn_latest.tflite`.
 

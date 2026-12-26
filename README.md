@@ -51,8 +51,9 @@ phone over a private network (`--tailscale`). Images are not stored unless you s
 4. **Writing rules**: if the most likely reading is something no font can draw (a pangkon after a
    vowel, two finals on a letter, ...), the decoder picks the most likely reading that can be
    written ([docs/ORTHOGRAPHY.md](docs/ORTHOGRAPHY.md)).
-5. **Script and noise**: both models read the page, the more confident one wins; lines that look like
-   Latin text (menus, dates, captions) are dropped by a small classifier.
+5. **Script and noise**: both models read the page, the more confident one wins, and single lines can
+   go to the other script on mixed pages; lines that look like Latin text (menus, dates, captions) are
+   dropped by a small classifier.
 
 The models are trained on rendered lines (NusaX and Wikisource text, 40 fonts, phone-photo,
 screen and old-print degradations) plus 19,000 scanned lines from public-domain Javanese books

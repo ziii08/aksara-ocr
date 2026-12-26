@@ -52,7 +52,8 @@ Jawa 97.31% chars (67.1% exact), unseen fonts 87.7%; Sunda 97.62% (75.9% exact).
   and quotes.
 - Printed text only; handwriting, manuscripts (lontar, pegon) and decorative lettering were not
   trained.
-- A page is read as one script; lines in the other script are dropped or misread.
+- With `script="auto"`, 7 of 809 NusaAksara Javanese images are read as Sundanese (chars 91.07 -> 90.35%);
+  set the script when you know it. Mixed pages are read per line.
 - Very long lines are cut; Sundanese word spaces at a cut are re-read but can still be lost.
 
 ## Intended use and risks
