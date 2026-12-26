@@ -25,6 +25,8 @@ SUNDA_SPACE_GAP = 0.35   # gap between chunks >= this * line height -> word spac
 # cleanup: "focus" (crop to bright panel), "frame" (edge bars), "dots" (halftone background, specks),
 # "light" (uneven lighting)
 DEFAULT_PREP = ("focus", "frame", "dots", "light")
+PER_LINE_SCRIPT = True  # script "auto": a line may go to the other model (mix_scripts)
+PER_LINE_MARGIN = 0.15  # ... when that model is this much more confident
 ORTHO_DECODE = True     # re-read lines whose greedy reading cannot be written (decode.constrained_beam)
 DEFAULT_MODE = "auto"    # whole line at once; only very long lines are cut (see split_long_line)
 DOT_LIMIT = 4.0          # isolated dots per 1000 px that mark a dotted background
@@ -726,6 +728,31 @@ def decode_image(data_url: str) -> np.ndarray:
     return cv2.imdecode(raw, cv2.IMREAD_GRAYSCALE)
 
 
+def mix_scripts(main: dict, other: dict) -> dict:
+    """Pages that mix the scripts (a Sundanese caption under Javanese text, bilingual signs): the page
+    goes to the more confident model, and a line goes to the other model when that model reads it
+    far more confidently (PER_LINE_MARGIN) or when only that model kept it. Both runs share the page
+    cleanup and line finding, so lines match by their box."""
+    by_box = {tuple(line["box"][1::2]): line for line in other["lines"]}
+    lines, switched = [], 0
+    for line in main["lines"]:
+        alt = by_box.pop(tuple(line["box"][1::2]), None)
+        if alt and alt["text"] and alt["conf"] - line["conf"] >= PER_LINE_MARGIN \
+                and (alt["aksara"] or 0) >= (line["aksara"] or 0):
+            lines.append({**alt, "script": other["script"]})
+            switched += 1
+        else:
+            lines.append({**line, "script": main["script"]})
+    # lines the main model's filters dropped but the other model kept with confidence
+    extra = [{**line, "script": other["script"]} for line in by_box.values() if line["text"] and line["conf"] >= 0.75]
+    if not switched and not extra:
+        return main
+    lines = sorted(lines + extra, key=lambda l: l["box"][1])
+    out = dict(main, lines=lines, text="\n".join(l["text"] for l in lines if l["text"]))
+    out["scripts"] = sorted({l["script"] for l in lines if l["text"]})
+    return out
+
+
 def ocr_image(gray: np.ndarray, script: str = "auto", set_key: str | None = None, mode: str = DEFAULT_MODE,
               prep: tuple[str, ...] = DEFAULT_PREP, only_aksara: bool = True, debug: bool = False,
               crop: dict | None = None) -> dict:
@@ -749,6 +776,8 @@ def ocr_image(gray: np.ndarray, script: str = "auto", set_key: str | None = None
         cands = [run_pipeline(gray, s, set_key, mode, debug, prep, only_aksara) for s in ("jawa", "sunda") if s in scripts]
         res = max(cands, key=lambda r: r["conf"])
         res["auto"] = {r["script"]: r["conf"] for r in cands}
+        if PER_LINE_SCRIPT and len(cands) == 2:
+            res = mix_scripts(res, next(r for r in cands if r is not res))
     else:
         res = run_pipeline(gray, script, set_key, mode, debug, prep, only_aksara)
     for line in res["lines"]:  # back to the coordinates of the image that came in
