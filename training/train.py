@@ -221,16 +221,39 @@ def make_dataset(samples: list[dict], script_dir: Path, vocab: ScriptVocab, trai
     return ds.batch(BATCH_SIZE, drop_remainder=training).prefetch(tf.data.AUTOTUNE)
 
 
-def load_weights_tolerant(model, path: Path) -> None:
-    """Load weights; if the vocab size changed (e.g. Sunda gained space/punctuation
-    classes) keep every matching layer and re-initialise only the mismatched ones,
-    so an old checkpoint can still warm-start the CNN/BiLSTM."""
-    try:
+def load_weights_tolerant(model, path: Path, script: str, vocab, old_labels: list[str] | None = None) -> None:
+    """Warm start from a checkpoint, also when the label list changed.
+
+    Same labels: plain load. Otherwise every layer but the output loads as is, and the output
+    layer is rebuilt label by label: a label the old model had keeps its weights (matched by
+    name, so a new class in the middle of the alphabetical order does not shift the others),
+    the blank keeps the old blank, and only new labels start fresh. old_labels come from the
+    labels.json next to the checkpoint (or --initial-labels)."""
+    old_labels = old_labels or vocab.labels
+    if old_labels == vocab.labels:
         model.load_weights(str(path))
-    except ValueError as exc:
-        print(f"  Full load failed ({exc}).")
-        print("  Loading matching layers only; mismatched layers (output) stay freshly initialised.")
-        model.load_weights(str(path), skip_mismatch=True)
+        return
+    old_model, _, _ = create_model(len(old_labels), IMG_WIDTH, IMG_HEIGHT, script)
+    old_model(tf.zeros((1, IMG_HEIGHT, IMG_WIDTH, 1)))
+    old_model.load_weights(str(path))
+    new_base, old_base = model.base_model, old_model.base_model
+    for layer in new_base.layers:
+        if layer.name != "dense2" and layer.weights:
+            layer.set_weights(old_base.get_layer(layer.name).get_weights())
+    (ok, ob), (nk, nb) = old_base.get_layer("dense2").get_weights(), new_base.get_layer("dense2").get_weights()
+    old_index = {lab: i for i, lab in enumerate(old_labels)}
+    kept = 0
+    for j, lab in enumerate(vocab.labels):
+        if lab in old_index:
+            nk[:, j], nb[j] = ok[:, old_index[lab]], ob[old_index[lab]]
+            kept += 1
+        else:
+            nb[j] = ob[:-1].mean()  # a new class starts as likely as an average old one
+    nk[:, -1], nb[-1] = ok[:, -1], ob[-1]  # blank is the last class in both
+    new_base.get_layer("dense2").set_weights([nk, nb])
+    new = sorted(set(vocab.labels) - set(old_labels))
+    gone = sorted(set(old_labels) - set(vocab.labels))
+    print(f"  output layer: {kept} labels kept by name, new {new}, dropped {gone}", flush=True)
 
 
 def export_tflite(script: str, weights: Path, out: Path) -> None:
@@ -263,6 +286,8 @@ def main() -> None:
     parser.add_argument("--lr", type=float, default=5e-4)
     parser.add_argument("--resume", action="store_true", help="Start from the saved checkpoint if there is one")
     parser.add_argument("--initial-weights", type=str, default="", help="Checkpoint of a previous run to start from")
+    parser.add_argument("--initial-labels", type=str, default="",
+                        help="labels.json of --initial-weights (default: labels.json next to it, else the current labels)")
     parser.add_argument("--data-dir", type=str, default="", help="Generated dataset (default data/dataset/<script>)")
     parser.add_argument("--save-dir", type=str, default="", help="Checkpoints and exports (default checkpoints/<script>)")
     parser.add_argument("--export-dir", type=str, default="", help="Directory to copy checkpoints/logs after each epoch")
@@ -304,7 +329,9 @@ def main() -> None:
         if not start.exists():
             raise SystemExit(f"--initial-weights not found: {start}")
         print(f"Warm start from {start} ...")
-        load_weights_tolerant(training_model, start)
+        labels_file = Path(args.initial_labels) if args.initial_labels else start.with_name("labels.json")
+        old_labels = json.loads(labels_file.read_text())["class_names"] if labels_file.exists() else None
+        load_weights_tolerant(training_model, start, args.script, vocab, old_labels)
     elif args.resume and latest_path.exists():
         print(f"Resuming from {latest_path} without train_state.json: schedule starts again")
         training_model.load_weights(str(latest_path))
