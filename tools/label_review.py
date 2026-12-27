@@ -207,11 +207,17 @@ def cmd_sheets(a) -> None:
     print(f"{-(-len(items) // (cols * rows))} sheets in {OUT}")
 
 
-def cmd_apply(a) -> None:
-    items = json.loads((OUT / "items.json").read_text(encoding="utf-8"))
-    answers: dict[str, str] = {}
-    for path in a.answers:
-        answers |= json.loads(path.read_text(encoding="utf-8"))
+def combine(reviews: list[dict[str, str]]) -> dict[str, str]:
+    """One answer per item. "?" and "x" (no reading matches) are abstentions; two different answers make it unsure."""
+    out = {}
+    for n in {n for review in reviews for n in review}:
+        given = {review[n] for review in reviews if review.get(n, "?") not in ("?", "x")}
+        out[n] = given.pop() if len(given) == 1 else "?"
+    return out
+
+
+def pick(items: list[dict], answers: dict[str, str]) -> dict[int, int | str | None]:
+    """item key -> index of the chosen option, a text of the reviewer's own, or None (unsure)."""
     picked: dict[int, int | str | None] = {}
     for n, item in enumerate(items):
         ans = answers.get(str(n), "?")
@@ -222,9 +228,17 @@ def cmd_apply(a) -> None:
             picked[item["key"]] = item["options"].index(text) if text in item["options"] else text
         else:
             picked[item["key"]] = None
+    return picked
+
+
+def cmd_apply(a) -> None:
+    items = json.loads((OUT / "items.json").read_text(encoding="utf-8"))
+    reviews = [json.loads(path.read_text(encoding="utf-8")) for path in a.answers]
     by = {i["key"]: i for i in items}
+    picked = pick(items, reviews[0])  # controls and repeats measure the first reviewer
     control = [picked[k] for k, i in by.items() if i["kind"] == "control"]
     repeat = [(picked[k], picked[i["of"]]) for k, i in by.items() if i["kind"] == "repeat"]
+    picked = pick(items, combine(reviews))
     review = {k: picked[k] for k, i in by.items() if i["kind"] == "review"}
     print(f"control: {sum(c == 0 for c in control)} right, {sum(c not in (0, None) for c in control)} wrong, "
           f"{sum(c is None for c in control)} unsure of {len(control)}")
@@ -260,7 +274,7 @@ def main() -> None:
     p.set_defaults(run=cmd_sheets)
     p = sub.add_parser("apply")
     p.add_argument("--answers", type=Path, nargs="+", default=[OUT / "answers.json"],
-                   help="later files win, e.g. answers.json answers_human.json (tools/review_page.py)")
+                   help="one file per reviewer, e.g. answers.json answers_human.json (tools/review_page.py)")
     p.add_argument("--out", type=Path, default=DATA / "val_corrections.jsonl")
     p.set_defaults(run=cmd_apply)
     for p in sub.choices.values():

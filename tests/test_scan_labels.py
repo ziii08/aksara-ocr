@@ -68,6 +68,12 @@ def test_ctc_log_prob_sums_all_alignments(tools, ids):
     assert tools["clean_labels"].ctc_log_prob(np.log(probs), ids, 2) == pytest.approx(np.log(total))
 
 
+def test_reviewers_who_disagree_leave_the_place_unsure(tools):
+    first, second = {"0": "A", "1": "?", "2": "A", "3": "B", "4": "?"}, {"0": "B", "1": "B", "2": "x", "3": "B", "4": "x"}
+    assert tools["label_review"].combine([first, second]) == {"0": "?", "1": "B", "2": "A", "3": "B", "4": "?"}
+    assert tools["label_review"].combine([first]) == first
+
+
 def test_review_page_asks_the_unsure_items_and_saves_answers(tools, tmp_path):
     page = tools["review_page"]
     items = [{"kind": kind} for kind in ("review", "review", "review", "control")]
