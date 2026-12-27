@@ -41,7 +41,7 @@ python eval/dev_eval.py --script jawa --tag new --compare outputs/dev_eval/v25_j
 ```
 
 The 600 validation lines of `data/jawa/real_lines/` (4 scanned books that are not in the training
-set, 95.65% chars with V2.5) run through the same pipeline, with the same metrics and a bootstrap
+set, 99.02% chars with V2.5) run through the same pipeline, with the same metrics and a bootstrap
 resampled by book. Choose between variants (thresholds, decoder settings, checkpoints) here, then
 report NusaAksara once. There is no Sundanese real-document development set yet; use the stress test
 on unseen fonts.
