@@ -6,6 +6,7 @@
     # write one answer per item to outputs/label_review/answers.json: {"17": "A", "18": "?", ...}
     # ("?" unsure, "-" nothing is printed there, "=text" none of the readings but this text)
     python tools/label_review.py apply                 # -> val_corrections.jsonl
+    python tools/review_page.py --tailscale            # the unsure ones, one card at a time on a phone
 
 Wikisource transcriptions miss printed commas, medials and stacked letters, so a good model is
 often marked wrong. `items` lists every place where a run (eval/dev_eval.py) differs from the label;
@@ -147,17 +148,38 @@ def _boxes_job(job: tuple[str, np.ndarray, str]) -> tuple[str, list]:
     return job[0], letter_boxes(job[1], job[2])
 
 
+def place(gt: list[str], item: dict, image: np.ndarray, cells: list) -> tuple[float, float, int, int]:
+    """(left, right, crop start, crop end) of the item in the picture, through the model's own letter positions."""
+    left = right = None
+    for tag, i1, i2, j1, _ in difflib.SequenceMatcher(None, gt, [t for t, _, _ in cells], autojunk=False).get_opcodes():
+        if tag == "equal" and i1 < item["start"]:
+            left = cells[j1 + min(i2, item["start"]) - i1 - 1][2]
+        if tag == "equal" and i2 > item["end"] and right is None:
+            right = cells[j1 + max(i1, item["end"]) - i1][1]
+    height, width = image.shape[:2]
+    left = 0 if left is None else left
+    right = width if right is None else right
+    pad = 1.7 * height
+    return left, right, int(max(0, left - pad)), int(min(width, right + pad))
+
+
+def load_images(tar_path: Path, files: set[str]) -> dict[str, np.ndarray]:
+    with tarfile.open(tar_path) as tar:
+        return {f: cv2.imdecode(np.frombuffer(tar.extractfile(f).read(), np.uint8), cv2.IMREAD_GRAYSCALE) for f in files}
+
+
+def find_letters(images: dict[str, np.ndarray], model_set: str, workers: int) -> dict[str, list]:
+    with Pool(workers) as pool:
+        return dict(pool.imap_unordered(_boxes_job, [(f, g, model_set) for f, g in images.items()], chunksize=8))
+
+
 def cmd_sheets(a) -> None:
     items = json.loads((OUT / "items.json").read_text(encoding="utf-8"))
     truth = {r["file"]: CLUSTER.findall(r["text"]) for r in read_jsonl(a.data)}
     font = ImageFont.truetype(str(ROOT / "data/fonts/jawa/NotoSansJavanese-Regular.ttf"), 30)
     latin = ImageFont.load_default(16)
-    images = {}
-    with tarfile.open(a.images) as tar:
-        for f in {i["file"] for i in items}:
-            images[f] = cv2.imdecode(np.frombuffer(tar.extractfile(f).read(), np.uint8), cv2.IMREAD_GRAYSCALE)
-    with Pool(a.workers) as pool:
-        boxes = dict(pool.imap_unordered(_boxes_job, [(f, g, a.set) for f, g in images.items()], chunksize=8))
+    images = load_images(a.images, {i["file"] for i in items})
+    boxes = find_letters(images, a.set, a.workers)
     width, cols, rows = 485, 4, 8
     for s in range(0, len(items), cols * rows):
         page = items[s: s + cols * rows]
@@ -168,18 +190,7 @@ def cmd_sheets(a) -> None:
             x, y = (k % cols) * width, (k // cols) * height
             gt, g, cells = truth[item["file"]], images[item["file"]], boxes[item["file"]]
             before, after = "".join(gt[max(0, item["start"] - CONTEXT): item["start"]]), "".join(gt[item["end"]: item["end"] + CONTEXT])
-            # where the place is in the picture: through the model's own letter positions
-            seen = [t for t, _, _ in cells]
-            left = right = None
-            for tag, i1, i2, j1, _ in difflib.SequenceMatcher(None, gt, seen, autojunk=False).get_opcodes():
-                if tag == "equal" and i1 < item["start"]:
-                    left = cells[j1 + min(i2, item["start"]) - i1 - 1][2]
-                if tag == "equal" and i2 > item["end"] and right is None:
-                    right = cells[j1 + max(i1, item["end"]) - i1][1]
-            left = 0 if left is None else left
-            right = g.shape[1] if right is None else right
-            pad = 1.7 * g.shape[0]
-            c0, c1 = int(max(0, left - pad)), int(min(g.shape[1], right + pad))
+            left, right, c0, c1 = place(gt, item, g, cells)
             crop = Image.fromarray(g[:, c0:c1])
             z = min((width - 14) / crop.width, 88 / crop.height)
             crop = crop.resize((max(1, int(crop.width * z)), max(1, int(crop.height * z))), Image.LANCZOS)
@@ -198,7 +209,9 @@ def cmd_sheets(a) -> None:
 
 def cmd_apply(a) -> None:
     items = json.loads((OUT / "items.json").read_text(encoding="utf-8"))
-    answers = json.loads(a.answers.read_text(encoding="utf-8"))
+    answers: dict[str, str] = {}
+    for path in a.answers:
+        answers |= json.loads(path.read_text(encoding="utf-8"))
     picked: dict[int, int | str | None] = {}
     for n, item in enumerate(items):
         ans = answers.get(str(n), "?")
@@ -246,7 +259,8 @@ def main() -> None:
     p.add_argument("--workers", type=int, default=4)
     p.set_defaults(run=cmd_sheets)
     p = sub.add_parser("apply")
-    p.add_argument("--answers", type=Path, default=OUT / "answers.json")
+    p.add_argument("--answers", type=Path, nargs="+", default=[OUT / "answers.json"],
+                   help="later files win, e.g. answers.json answers_human.json (tools/review_page.py)")
     p.add_argument("--out", type=Path, default=DATA / "val_corrections.jsonl")
     p.set_defaults(run=cmd_apply)
     for p in sub.choices.values():

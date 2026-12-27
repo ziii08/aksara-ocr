@@ -2,7 +2,11 @@ import importlib.util
 import itertools
 import json
 import sys
+import urllib.error
+import urllib.request
+from http.server import ThreadingHTTPServer
 from pathlib import Path
+from threading import Thread
 
 import numpy as np
 import pytest
@@ -17,7 +21,7 @@ pytest.importorskip("PIL")
 def tools():
     sys.path.insert(0, str(ROOT / "tools"))
     out = {}
-    for name in ("label_review", "clean_labels"):
+    for name in ("label_review", "clean_labels", "review_page"):
         spec = importlib.util.spec_from_file_location(name, ROOT / "tools" / f"{name}.py")
         out[name] = sys.modules[name] = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(out[name])
@@ -62,3 +66,39 @@ def test_ctc_log_prob_sums_all_alignments(tools, ids):
         if [k for k, _ in itertools.groupby(path) if k != 2] == ids:
             total += np.prod(probs[range(5), path])
     assert tools["clean_labels"].ctc_log_prob(np.log(probs), ids, 2) == pytest.approx(np.log(total))
+
+
+def test_review_page_asks_the_unsure_items_and_saves_answers(tools, tmp_path):
+    page = tools["review_page"]
+    items = [{"kind": kind} for kind in ("review", "review", "review", "control")]
+    answers = {"0": "?", "1": "A", "2": "=text", "3": "?"}
+    assert sorted(page.choose(items, answers, 5, 0)) == [0, 1]  # no control, no item answered with its own text
+
+    class Handler(page.Handler):
+        cards = [{"id": 0, "options": ["b", "a"]}, {"id": 1, "options": ["b", "a"]}]
+        out = tmp_path / "human.json"
+
+    def post(body, ctype="application/json"):
+        request = urllib.request.Request(f"http://127.0.0.1:{server.server_port}/api/answer", json.dumps(body).encode(),
+                                         {"Content-Type": ctype})
+        try:
+            return urllib.request.urlopen(request, timeout=5).status
+        except urllib.error.HTTPError as error:
+            return error.code
+
+    server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    Thread(target=server.serve_forever, daemon=True).start()
+    try:
+        assert post({"id": 0, "answer": "B"}) == 200
+        assert post({"id": 1, "answer": "A"}) == 200
+        assert post({"id": 1, "answer": "C"}) == 400  # only two options
+        assert post({"id": 1, "answer": ""}) == 400
+        assert post({"id": 7, "answer": "A"}) == 400
+        assert post({"id": 1, "answer": "B"}, "text/plain") == 404  # what a form on another site can send
+    finally:
+        server.shutdown()
+        server.server_close()
+    human = json.loads(Handler.out.read_text())
+    assert human == {"0": "B", "1": "A"}
+    assert page.report(answers, human) == ("2 answered; 1 unsure items decided; "
+                                           "same answer as the first reviewer on 1 of 1 check items")
