@@ -19,6 +19,8 @@ from PIL import Image, ImageDraw, ImageFont
 
 CANVAS_H, CANVAS_W = 64, int(os.environ.get("IMG_WIDTH", 512))
 DOT_LIMIT = 4.0
+# Share of lines whose letters are redrawn as if from another typeface (see restyle).
+RESTYLE_RATIO = float(os.environ.get("RESTYLE_RATIO", 0.0))
 
 
 # ----------------------------------------------------------------- preprocessing (as inference)
@@ -166,6 +168,27 @@ def _warp(x: np.ndarray, size: int, slant: float) -> np.ndarray:
     return x
 
 
+def restyle(ink: np.ndarray, size: int) -> np.ndarray:
+    """The same line in a typeface that does not exist: narrower or wider, thicker or thinner in one
+    direction (stress of the pen), outlines bent a little. Fonts not seen in training read about 12
+    points worse than trained ones; there are not enough fonts, so vary the ones we have."""
+    h, w = ink.shape
+    x = cv2.resize(ink, (max(8, int(w * np.exp(random.uniform(-0.4, 0.4)))), h), interpolation=cv2.INTER_AREA)
+    k = max(2, int(round(size * random.uniform(0.02, 0.06))))
+    kernel = np.ones(random.choice([(1, k), (k, 1), (k, k)]), np.uint8)
+    roll = random.random()
+    if roll < 0.7:
+        changed = cv2.dilate(x, kernel) if roll < 0.45 else cv2.erode(x, kernel)
+        if 0.55 < float((changed > 127).sum()) / max(1, int((x > 127).sum())) < 1.8:  # still the same letters
+            x = changed
+    if random.random() < 0.6:
+        h, w = x.shape
+        yy, xx = np.mgrid[0:h, 0:w].astype(np.float32)
+        cell, amp = size * random.uniform(0.35, 1.0), size * random.uniform(0.01, 0.035)
+        x = cv2.remap(x, xx + amp * _noise((h, w), cell), yy + amp * _noise((h, w), cell), cv2.INTER_LINEAR)
+    return x
+
+
 def _halftone(shape: tuple[int, int]) -> np.ndarray:
     """dotted grey of old prints / 1-bit scans, 0 (paper) .. 1 (dot)"""
     h, w = shape
@@ -254,6 +277,8 @@ def render(text: str, font_path: str, neighbours: list[str], old_print: float = 
     if x.shape[1] > 5200:  # very long line: smaller letters, same shape
         size = max(24, int(size * 5200 / x.shape[1]))
         x = _draw(text, font_path, size, tracking, space)
+    if RESTYLE_RATIO and random.random() < RESTYLE_RATIO:
+        x = restyle(x, size)
     old = random.random() < old_print
     slant = random.uniform(0.05, 0.34) if old and random.random() < 0.6 else random.uniform(-0.08, 0.16) if random.random() < 0.35 else 0.0
     line_h = x.shape[0]

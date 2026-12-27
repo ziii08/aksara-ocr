@@ -1,3 +1,4 @@
+import random
 from pathlib import Path
 
 import pytest
@@ -8,6 +9,7 @@ import numpy as np  # noqa: E402
 from PIL import Image, ImageDraw, ImageFont, features  # noqa: E402
 
 from tools import convert_legacy_fonts as legacy  # noqa: E402
+from training import realistic  # noqa: E402
 from training.generate_sequence import LEGACY_HELD_OUT, font_split  # noqa: E402
 
 # code -> height of the box that stands for its letter, so that a picture shows which glyph was drawn
@@ -90,3 +92,14 @@ def test_converted_fonts_do_not_move_the_font_split(tmp_path):
     assert font_split(fonts + extra, "train") == font_split(fonts, "train") + [extra[1]]
     assert font_split(fonts + extra, "val") == font_split(fonts, "val") + [extra[0]]
 
+
+def test_restyle_keeps_the_letters():
+    random.seed(0)
+    np.random.seed(0)
+    ink = np.zeros((80, 400), np.uint8)
+    for x in range(20, 380, 40):
+        ink[20:60, x: x + 12] = 255
+    for _ in range(50):
+        out = realistic.restyle(ink, 60)
+        columns = (out > 127).any(axis=0)
+        assert (np.diff(columns.astype(int)) == 1).sum() + columns[0] == 9
