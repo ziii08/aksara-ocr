@@ -40,7 +40,7 @@ def write(manifest: dict) -> None:
     fonts = []
     for script in ("jawa", "sunda"):
         for path in sorted((FONTS / script).glob("*")):
-            if path.suffix.lower() not in {".ttf", ".otf"}:
+            if path.suffix.lower() not in {".ttf", ".otf"} or path.name.startswith("legacy_"):  # made here
                 continue
             key = f"{script}/{path.name}"
             entry = old.get(key, {"file": key, "license": "unknown", "redistributable": False, "source": None})

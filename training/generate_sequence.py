@@ -56,8 +56,8 @@ from training import realistic  # noqa: E402
 
 FONTS_DIR = PROJECT_ROOT / "data" / "fonts"
 EXCLUDED_JAWA_FONT_NAMES = {
-    # These fonts render Javanese Unicode as tofu boxes/fallback glyphs or miss
-    # required characters such as ꦎ, which pollutes synthetic OCR labels.
+    # No Javanese Unicode: boxes instead of letters. All but Demak-draft (one letter) and javabugida
+    # (no pangkon, no digits) do hold aksara, on Latin codes: tools/convert_legacy_fonts.py.
     "Adipati_Genk.ttf",
     "Demak-draft.ttf",
     "GEKA.ttf",
@@ -73,7 +73,7 @@ EXCLUDED_JAWA_FONT_NAMES = {
 }
 
 EXCLUDED_SUNDA_FONT_NAMES = {
-    # These fonts render Sundanese Unicode as tofu boxes/fallback glyphs.
+    # No Sundanese Unicode, but aksara on Latin codes: tools/convert_legacy_fonts.py.
     "Bahnoo pakuan.otf",
     "MalayaNgacarakan.ttf",
     "Ngalagena.ttf",
@@ -187,13 +187,23 @@ def _font_hash(path_str: str) -> str:
     return hashlib.sha1(Path(path_str).read_bytes()).hexdigest()
 
 
+# Unicode copies of fonts on Latin key positions (tools/convert_legacy_fonts.py). Held out as well,
+# chosen before any model had read them; the split of the other fonts stays as it was.
+LEGACY_PREFIX = "legacy_"
+LEGACY_HELD_OUT = {"legacy_GEKA.ttf", "legacy_Genk-Kobra_JeJe_Rev.ttf", "legacy_Java_Genk-Kobra_Rev.ttf", "legacy_Ngalagena.ttf"}
+
+
 def font_split(font_paths: list[Path], split: str) -> list[Path]:
     """Hold out the last 20% of font files (by name) as unseen, as in V2.1-V2.4, so a model
     warm-started from those runs still has never seen the held-out fonts. Byte-identical copies
     count once: nyk_Ngayogyan_New_Italic.ttf (held out) is the same file as the trained
     "nyk Ngayogyan New Italic.ttf", so it is dropped from the unseen set (it inflated unseen
     exact match 39.8 -> 48.0%, Codex review B6), and a duplicate is not trained twice as often."""
-    paths = sorted(font_paths, key=lambda path: path.name.lower())
+    legacy = sorted(p for p in font_paths if p.name.startswith(LEGACY_PREFIX))
+    legacy = [p for p in legacy if (p.name in LEGACY_HELD_OUT) == (split == "val")]
+    paths = sorted((p for p in font_paths if not p.name.startswith(LEGACY_PREFIX)), key=lambda path: path.name.lower())
+    if not paths:
+        return legacy
     holdout_count = max(1, round(len(paths) * 0.2))
     train, val = paths[:-holdout_count] or paths, paths[-holdout_count:]
     seen: set[str] = set()
@@ -204,14 +214,14 @@ def font_split(font_paths: list[Path], split: str) -> list[Path]:
             seen.add(h)
             unique_train.append(path)
     if split != "val":
-        return unique_train
+        return unique_train + legacy
     unique_val = []
     for path in val:
         h = _font_hash(str(path))
         if h not in seen:
             seen.add(h)
             unique_val.append(path)
-    return unique_val
+    return unique_val + legacy
 
 
 @lru_cache(maxsize=65536)

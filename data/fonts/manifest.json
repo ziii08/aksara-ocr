@@ -1,5 +1,5 @@
 {
-  "about": "Training fonts. redistributable=true fonts are committed under data/fonts/<script>/ with their license in data/fonts/licenses/. The others are not ours to share: obtain them from their authors and check them with `python tools/fonts_manifest.py`. used_for_training=false fonts are rejected by the generator (tofu or missing glyphs).",
+  "about": "Training fonts. redistributable=true fonts are committed under data/fonts/<script>/ with their license in data/fonts/licenses/. The others are not ours to share: obtain them from their authors and check them with `python tools/fonts_manifest.py`. used_for_training=false fonts are not used as they are (no Unicode aksara); tools/convert_legacy_fonts.py makes usable copies of 15 of them.",
   "fonts": [
     {
       "file": "jawa/AB_bakul.ttf",

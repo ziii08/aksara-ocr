@@ -7,6 +7,11 @@ versions follow [Semantic Versioning](https://semver.org/) for the code and the 
 ## [Unreleased]
 
 ### Added
+- `tools/convert_legacy_fonts.py`: 10 Javanese and 5 Sundanese fonts that were skipped because they draw boxes for
+  Unicode text do hold aksara, on Latin key positions. The tool makes Unicode copies the generator can use:
+  21 -> 28 Javanese and 10 -> 14 Sundanese training fonts, 4 -> 7 and 3 -> 4 held-out ones. V2.5 reads 86.5% of the
+  characters in the 10 Javanese ones, against 98.6% in fonts it was trained on.
+- `eval/synthetic_stress.py --fonts`: only fonts whose name contains a text.
 - Script choice per line for `script="auto"`: on pages with one Javanese and one Sundanese line both
   are read (Jawa line 18 -> 56 of 60, Sunda 42 -> 60), single-script pages unchanged.
 - Training: warm start that maps the output layer by label name (new classes no longer discard the

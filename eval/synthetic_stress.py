@@ -148,6 +148,7 @@ def main() -> None:
     ap.add_argument("--aspect", type=float, default=0, help="mode auto: cut lines wider than this x ink height")
     ap.add_argument("--dump", type=Path, help="only save the test images + labels here, do not run a model")
     ap.add_argument("--shard", default="0/1", help="i/n: only every n-th font, to run shards in parallel")
+    ap.add_argument("--fonts", default="", help="only fonts whose file name contains this, e.g. legacy_")
     a = ap.parse_args()
     if a.aspect:
         lens.MAX_LINE_ASPECT = a.aspect
@@ -171,7 +172,8 @@ def main() -> None:
         if len(ev.clean(t)) >= 8:
             sents.append(gs.vary_spelling(a.script, t) if a.varied else t)
     fonts_all = [p for p in gs.FONTS_MAP[a.script] if p.exists()]
-    fontsets = {"train": gs.font_split(fonts_all, "train"), "unseen": gs.font_split(fonts_all, "val")}
+    fontsets = {name: [p for p in gs.font_split(fonts_all, split) if a.fonts in p.name]
+                for name, split in (("train", "train"), ("unseen", "val"))}
     out_dir = OUT_ROOT / "synthetic_stress" / (a.script + (f"_{a.tag}" if a.tag else ""))
     (out_dir / "examples").mkdir(parents=True, exist_ok=True)
 
