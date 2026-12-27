@@ -72,7 +72,9 @@ class CerCallback(keras.callbacks.Callback):
         out = {"val_cer": errors[~self.scan].sum() / max(1, length[~self.scan].sum())}
         if self.scan.any():
             out["scan_cer"] = errors[self.scan].sum() / length[self.scan].sum()
-        out["select_cer"] = out.get("scan_cer", out["val_cer"])
+        # rendered val lines are all in fonts held out from training: weigh them as much as the scans.
+        # Scans alone chose epoch 1 of V2.7 and cannot see a model forget unusual typefaces.
+        out["select_cer"] = float(np.sqrt(out["val_cer"] * out["scan_cer"])) if self.scan.any() else out["val_cer"]
         if logs is not None:
             logs.update({k: float(v) for k, v in out.items()})
         print(f"\n[epoch {epoch + 1}] " + " ".join(f"{k}={v:.4f}" for k, v in out.items()))

@@ -49,6 +49,7 @@ versions follow [Semantic Versioning](https://semver.org/) for the code and the 
 - `tools/review_page.py`: the places the first reviewer could not decide, one card at a time on a phone.
 
 ### Fixed
+- Training keeps the checkpoint with the best mean of scanned-line and unseen-font error, not of scanned lines alone.
 - Generator: a font is not used for a letter it answers with a placeholder box, nor for a murda
   pasangan it draws exactly like the plain one (AB_wulang, Djoharudin, Istaka and Nawatura android).
 - `OCR()` accepts a model folder given as a string.
