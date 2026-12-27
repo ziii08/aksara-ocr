@@ -37,6 +37,8 @@ versions follow [Semantic Versioning](https://semver.org/) for the code and the 
 - `tools/label_review.py` (blind review of labels against the picture, with control and repeated items),
   `tools/clean_labels.py` (automatic correction where two models agree against a label; 93.9% of the
   corrections right at `--min-gain 4`, measured on the checked lines), `eval/dev_eval.py --rescore`.
+- `train_corrections.jsonl`: 9,068 of the 48,501 scanned training lines corrected by `clean_labels.py`,
+  212 left out.
 - `tools/review_page.py`: the places the first reviewer could not decide, one card at a time on a phone.
 
 ### Fixed
