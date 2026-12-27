@@ -605,6 +605,33 @@ def font_distinct(path_str: str, ch: str) -> bool:
     return True
 
 
+@cache
+def font_has_letter(path_str: str, ch: str) -> bool:
+    """False if the font answers `ch` with a placeholder: its .notdef glyph (an empty or crossed
+    box) or one shape shared by unrelated letters. A cmap entry does not prove that a letter
+    is there: many free Javanese fonts are keyboard hacks that put the shapes on Latin keys."""
+    probes = "\uA98F\uA9A9\uA9B1\uA9B2" if 0xA980 <= ord(ch) <= 0xA9DF else "\u1B8A\u1B99\u1B9E\u1BA0"
+    if unicodedata.category(ch) != "Lo":
+        return True
+    shape, missing = _ink_mask(path_str, ch), _ink_mask(path_str, "\u0378")  # never assigned
+    if shape.shape == missing.shape and np.array_equal(shape, missing):
+        return False
+    others = [_ink_mask(path_str, p) for p in probes if p != ch]
+    return sum(shape.shape == o.shape and np.array_equal(shape, o) for o in others) < 2
+
+
+@cache
+def font_pasangan_distinct(path_str: str, ch: str) -> bool:
+    """False if the pasangan of the murda letter `ch` is drawn exactly like the one of its plain
+    letter (AB_wulang: ka murda; two android fonts: ba murda). The plain letter keeps the font:
+    the picture shows what its label says."""
+    plain = next((a for a, murda in _JAWA_MURDA.items() if murda == ch), None)
+    if plain is None:
+        return True
+    a, b = (_ink_mask(path_str, "\uA9A4\uA9C0" + c) for c in (ch, plain))
+    return not (a.shape == b.shape and a.any() and _similar(a, b) > 0.97)
+
+
 def has_jawa_pasangan(text: str) -> bool:
     return any(
         a == "\uA9C0" and 0xA984 <= ord(b) <= 0xA9B2
@@ -614,8 +641,8 @@ def has_jawa_pasangan(text: str) -> bool:
 
 def fonts_covering(text: str, font_paths: list[Path]) -> list[Path]:
     """Fonts that render every visible character of `text` as the label says:
-    present in the cmap (no tofu), visibly drawn, pasangan stacked, and every
-    sandhangan on the right side of the right letter."""
+    present in the cmap and not a placeholder box, visibly drawn, pasangan stacked
+    and told apart, and every sandhangan on the right side of the right letter."""
     needed = {
         ch for ch in text
         if not ch.isspace() and unicodedata.category(ch)[0] != "C"
@@ -626,11 +653,13 @@ def fonts_covering(text: str, font_paths: list[Path]) -> list[Path]:
         path_str = str(path)
         if not {ord(ch) for ch in needed} <= font_codepoints(path_str):
             continue
-        if not all(font_draws(path_str, ch) for ch in needed):
+        if not all(font_draws(path_str, ch) and font_has_letter(path_str, ch) for ch in needed):
             continue
         if not all(font_distinct(path_str, ch) for ch in needed if ch in _CONFUSABLE):
             continue
         if needs_pasangan and not font_stacks_pasangan(path_str):
+            continue
+        if not all(font_pasangan_distinct(path_str, b) for a, b in zip(text, text[1:]) if a == "\uA9C0"):
             continue
         if not font_places_marks(path_str, text):
             continue
