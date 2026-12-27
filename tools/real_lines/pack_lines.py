@@ -5,6 +5,7 @@
   shared 10-letter run), and whole books in which more than 3% of the lines do
 - val = complete books that never appear in training, so val measures unseen type and paper
 """
+import argparse
 import collections
 import glob
 import io
@@ -22,7 +23,7 @@ sys.path[:0] = [str(ROOT / "tools" / "real_lines")]
 from build_text_corpus import leaks, test_grams  # noqa: E402
 
 LINES, OUT = ROOT / ".cache/wikisource/lines", ROOT / "data/jawa/real_lines"
-MAX_PER_BOOK, VAL_PER_BOOK = 1600, 150
+VAL_PER_BOOK = 150
 
 
 def drop_rules(png: bytes) -> bytes:
@@ -43,7 +44,17 @@ def drop_rules(png: bytes) -> bytes:
 
 
 def main():
-    val_books = set(sys.argv[1].split(",")) if len(sys.argv) > 1 else set()
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap.add_argument("val_books", nargs="?", default="", help="comma-separated book ids for validation")
+    ap.add_argument("--max-per-book", type=int, default=0,
+                    help="training lines per book (0 = all; V2.5 used 1600). Weighting is REAL_BOOK_CAP at generation")
+    ap.add_argument("--new-val", action="store_true",
+                    help="draw new validation lines instead of keeping the files of the existing val.jsonl")
+    a = ap.parse_args()
+    val_books = set(filter(None, a.val_books.split(",")))
+    old_val = OUT / "val.jsonl"
+    keep_val = None if a.new_val or not old_val.exists() else \
+        [json.loads(l)["file"] for l in old_val.read_text(encoding="utf-8").splitlines() if l.strip()]
     books = json.loads((ROOT / ".cache/wikisource/pages/books.json").read_text())
     grams, rnd = test_grams(), random.Random(3)
     rows, bad = collections.defaultdict(list), collections.Counter()
@@ -71,10 +82,16 @@ def main():
         cer = sum(r["cer"] * len(r["text"]) for r in rs) / sum(len(r["text"]) for r in rs)
         use = "drop" if share > 0.03 else "val" if b in val_books else "train"
         print(f"{b} {use:5s} lines {len(rs):5d} test overlap {bad[b]:3d} model disagreement {100 * cer:4.1f}%  {books[b]['name'][:60]}")
-        if use != "drop":
+        if use == "val" and keep_val is not None:  # the same lines as before, so dev scores stay comparable
+            out["val"] += [{"file": r["file"], "text": r["text"]} for r in rs if r["file"] in set(keep_val)]
+        elif use != "drop":
             rnd.shuffle(rs)
-            out[use] += [{"file": r["file"], "text": r["text"]} for r in rs[: VAL_PER_BOOK if use == "val" else MAX_PER_BOOK]]
+            n = VAL_PER_BOOK if use == "val" else a.max_per_book or len(rs)
+            out[use] += [{"file": r["file"], "text": r["text"]} for r in rs[:n]]
+    if keep_val is not None and len(out["val"]) != len(keep_val):
+        sys.exit(f"kept {len(out['val'])} of the {len(keep_val)} validation lines: are the val books in the cache?")
     OUT.mkdir(parents=True, exist_ok=True)
+    (OUT / "images.tar").unlink(missing_ok=True)  # may be a link to a released archive: never write through it
     with tarfile.open(OUT / "images.tar", "w") as tar:
         for split, rs in out.items():
             rs.sort(key=lambda r: r["file"])
