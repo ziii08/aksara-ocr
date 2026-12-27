@@ -30,7 +30,9 @@ from label_review import CLUSTER, CONTEXT, DATA, OUT, find_letters, load_images,
 from aksara_ocr.scan_labels import read_jsonl  # noqa: E402
 
 FONT = ROOT / "data/fonts/jawa/NotoSansJavanese-Regular.ttf"
-CHOICES = {*"ABCDEF", "?", "-"}
+# "x": none of the readings matches. Not "-", which means "nothing is printed there" to label_review.py;
+# `apply` leaves an "x" line unsure.
+CHOICES = {*"ABCDEF", "?", "x"}
 
 
 def choose(items: list[dict], answers: dict[str, str], check: int, seed: int) -> list[int]:
@@ -69,8 +71,8 @@ def make_cards(items: list[dict], chosen: list[int], cache: Path, images_tar: Pa
 
 
 def report(answers: dict[str, str], human: dict[str, str]) -> str:
-    both = [(answers[n], a) for n, a in human.items() if answers.get(n, "?") != "?" and a != "?"]
-    decided = sum(answers.get(n, "?") == "?" and a != "?" for n, a in human.items())
+    both = [(answers[n], a) for n, a in human.items() if answers.get(n, "?") != "?" and a not in "?x"]
+    decided = sum(answers.get(n, "?") == "?" and a not in "?x" for n, a in human.items())
     return (f"{len(human)} answered; {decided} unsure items decided; "
             f"same answer as the first reviewer on {sum(x == y for x, y in both)} of {len(both)} check items")
 
@@ -105,7 +107,7 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(404, b"not found", "text/plain")
         try:
             data = json.loads(self.rfile.read(min(int(self.headers.get("Content-Length", 0)), 1000)))
-            number, answer = int(data["id"]), str(data["answer"])
+            number, answer = int(data["id"]), str(data["answer"]).replace("-", "x")
         except (ValueError, KeyError, TypeError):
             return self._send(400, b"bad request", "text/plain")
         card = next((c for c in self.cards if c["id"] == number), None)
@@ -149,7 +151,8 @@ button.on { border: 3px solid var(--accent); }
 .option { font-family: Jawa, "Noto Sans Javanese", serif; font-size: clamp(22px, 6.8vw, 34px); line-height: 2.1;
           margin-bottom: 10px; overflow-x: auto; white-space: nowrap; background: #fff; color: #111; }
 .option span { color: var(--accent); }
-.option small { font: 15px system-ui, sans-serif; }
+.option small { font: 15px/1.4 system-ui, sans-serif; display: block; padding-bottom: 8px; }
+.empty { white-space: normal; }
 .other { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 #error { color: var(--accent); font-weight: 600; }
 </style>
@@ -189,13 +192,14 @@ function show() {
   c.options.forEach((text, n) => {
     const b = el("button", "option"), key = "ABCDEF"[n];
     b.append(c.before, el("span", "", text), c.after);
-    if (!text) b.append(el("small", "", "  (tidak ada huruf tambahan)"));
+    if (!text) b.classList.add("empty");
+    if (!text) b.append(el("small", "", "  (kotak merah: tidak ada huruf, atau hanya hiasan)"));
     if (answers[c.id] === key) b.classList.add("on");
     b.onclick = () => answer(c.id, key);
     main.append(b);
   });
   const other = el("div", "other");
-  for (const [key, text] of [["?", "Tidak jelas"], ["-", "Tidak ada yang cocok"]]) {
+  for (const [key, text] of [["?", "Tidak jelas"], ["x", "Tidak ada yang cocok"]]) {
     const b = el("button", answers[c.id] === key ? "on" : "", text);
     b.onclick = () => answer(c.id, key);
     other.append(b);

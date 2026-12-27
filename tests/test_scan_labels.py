@@ -90,6 +90,8 @@ def test_review_page_asks_the_unsure_items_and_saves_answers(tools, tmp_path):
     Thread(target=server.serve_forever, daemon=True).start()
     try:
         assert post({"id": 0, "answer": "B"}) == 200
+        assert post({"id": 1, "answer": "x"}) == 200  # none of them, which must not delete the letters
+        assert json.loads(Handler.out.read_text())["1"] == "x"
         assert post({"id": 1, "answer": "A"}) == 200
         assert post({"id": 1, "answer": "C"}) == 400  # only two options
         assert post({"id": 1, "answer": ""}) == 400
