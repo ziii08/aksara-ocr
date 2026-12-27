@@ -21,6 +21,10 @@ versions follow [Semantic Versioning](https://semver.org/) for the code and the 
 - Lens: "Simpan koreksi" keeps the photo and the text you confirmed or corrected, line by line, on
   your machine (`outputs/lens_corrections/`); `tools/export_corrections.py` turns them into line images
   for `eval/dev_eval.py`. A way to build a real Sundanese test set, which does not exist openly.
+- Scanned Javanese lines version 2: every proofread page of the 34 training books instead of at most
+  90, 19,030 -> 48,501 lines (validation lines unchanged). `REAL_BOOK_CAP` keeps the longest books
+  (two Bible translations) from dominating; `tools/real_lines/fetch_pages.py --max-pages`,
+  `pack_lines.py --max-per-book` and `--new-val` make the old limits options.
 
 ### Fixed
 - `OCR()` accepts a model folder given as a string.
