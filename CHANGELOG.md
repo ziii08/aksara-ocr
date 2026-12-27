@@ -16,7 +16,7 @@ versions follow [Semantic Versioning](https://semver.org/) for the code and the 
   a `letters` metric without punctuation: Javanese printed lines 93.82%, handwritten 88.87% (58% of
   the lines); Sundanese letters 97.33%.
 - `eval/dev_eval.py`: development set of 600 scanned Javanese lines from 4 books outside training
-  (99.02% with V2.5), so that variants are chosen without looking at NusaAksara.
+  (98.79% with V2.5), so that variants are chosen without looking at NusaAksara.
 
 - Lens: "Simpan koreksi" keeps the photo and the text you confirmed or corrected, line by line, on
   your machine (`outputs/lens_corrections/`); `tools/export_corrections.py` turns them into line images
@@ -29,12 +29,13 @@ versions follow [Semantic Versioning](https://semver.org/) for the code and the 
 - Keras weights of the V2.5 models in the v2.5.0 release, to fine-tune:
   `python tools/fetch_models.py --checkpoints`.
 
-- Checked validation labels: `val_corrections.jsonl` corrects 258 of the 600 scanned Javanese validation
-  lines and leaves out 86 with a place nobody could read. Of 656 places where V2.5 or V2.6 disagreed with
-  the volunteers' transcription, a blind review by an AI assistant found 416 errors of the transcription. On the checked lines V2.5 reads
-  99.02% of the characters (74.9% of the lines exactly); on the old labels it seemed 95.65% (36.2%).
+- Checked validation labels: `val_corrections.jsonl` corrects 272 of the 600 scanned Javanese validation
+  lines and leaves out 30 with a place that stays unreadable. Of 656 places where V2.5 or V2.6 disagreed with
+  the volunteers' transcription, a blind review (an AI assistant, then the maintainer for the 97 places it could
+  not decide) found 445 errors of the transcription. On the checked lines V2.5 reads 98.79% of the characters
+  (70.5% of the lines exactly); on the old labels it seemed 95.65% (36.2%).
 - `tools/label_review.py` (blind review of labels against the picture, with control and repeated items),
-  `tools/clean_labels.py` (automatic correction where two models agree against a label; 95.9% of the
+  `tools/clean_labels.py` (automatic correction where two models agree against a label; 93.9% of the
   corrections right at `--min-gain 4`, measured on the checked lines), `eval/dev_eval.py --rescore`.
 - `tools/review_page.py`: the places the first reviewer could not decide, one card at a time on a phone.
 

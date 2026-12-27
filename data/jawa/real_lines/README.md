@@ -13,7 +13,7 @@ validation lines.
 
 - `train.jsonl`, `val.jsonl`: `{"file": "<book>/<page>_<line>.png", "text": "<transcription>", ...}`
 - `val_corrections.jsonl`: labels corrected in a blind review against the scan
-  (`tools/label_review.py`, by an AI assistant, not yet confirmed by a Javanese reader); lines marked `unsure` hold
+  (`tools/label_review.py`, by an AI assistant, and by the maintainer where it could not decide); lines marked `unsure` hold
   a place nobody could read and are not used. `aksara_ocr.scan_labels.load` applies the corrections;
   `val.jsonl` itself stays as the volunteers wrote it
 - `attribution.json`: book titles, Commons sources and licenses

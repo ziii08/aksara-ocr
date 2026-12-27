@@ -47,11 +47,12 @@ By kind of document (`eval/nusaaksara_groups.json`, judged by eye per document):
 
 More than half of the Javanese test lines are handwritten, which the models are not trained for.
 Development set (600 lines from 4 scanned Javanese books, not NusaAksara, `eval/dev_eval.py`):
-99.02% chars, 74.9% exact on the 514 lines whose label could be checked. The labels are the
-volunteers' transcription corrected by a blind review against the scan (`tools/label_review.py`), done
-by an AI assistant and not yet confirmed by a Javanese reader; 86 lines with a place it could not read
-are left out, so real pages of these books score a little lower. On the uncorrected labels V2.5
-scores 95.65% / 36.2%, mostly because the transcription misses commas and medials the scan shows.
+98.79% chars, 70.5% exact on the 570 lines whose label could be checked. The labels are the volunteers'
+transcription corrected by a blind review against the scan (`tools/label_review.py`): an AI assistant judged
+656 places, the maintainer the 97 it could not decide. Neither is a Javanese philologist, and errors that the
+label and both models share are not found this way. 30 lines with an unreadable place are left out. On the
+uncorrected labels V2.5 scores 95.65% / 36.2%, mostly because the transcription misses commas and medials
+the scan shows.
 
 History (same metric): July 2026 app model Jawa 55.9% / Sunda 83.1%, V2.1 75.3 / 89.8,
 V2.3 86.6 / 93.5 (with the current pipeline), V2.4 90.5 / 95.7. In the NusaAksara paper, GPT-4o,
