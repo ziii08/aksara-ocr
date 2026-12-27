@@ -29,7 +29,8 @@ in the wrong place and the labels stop matching the images. Where the lines come
 does it (`REALISTIC_RATIO`, `training/realistic.py`); the rest go straight onto the canvas. On top
 come phone-camera degradations, old-print halftone, glyph thickening/thinning, neighbouring-line
 clutter, letters missing from NusaX (`SPELLING_VARIATION_RATIO`) and a few letters swapped for their
-usual misreading (`MINIMAL_PAIR_RATIO`). 20% of the fonts are held out for validation
+usual misreading (`MINIMAL_PAIR_RATIO`). `RESTYLE_RATIO` (off) redraws lines as if from another
+typeface; a short comparison showed no gain (docs/EVALUATION.md). 20% of the fonts are held out for validation
 (`font_split`), so validation measures unseen typefaces.
 
 Every line passes `aksara_ocr.orthography.check` before it is used: text that no font can draw
@@ -45,8 +46,8 @@ python training/train.py --script jawa --epochs 15 --lr 2e-4 \
 ```
 
 - Online augmentation every epoch, Adam with EMA weights, warm-up then cosine decay.
-- The checkpoint kept as "best" is the one with the lowest character error rate on the scanned
-  validation lines (Jawa) or on the validation renders (Sunda), not the lowest loss.
+- The checkpoint kept as "best" is the one with the lowest character error rate, not the lowest loss: on the
+  validation renders (Sunda), or the geometric mean of the renders and the scanned validation lines (Jawa).
 - `--resume` continues an interrupted run (weights, schedule step, best CER from `train_state.json`).
   `--initial-weights` starts a new schedule from another run; layers whose shape changed (a
   different number of labels) are initialised fresh.

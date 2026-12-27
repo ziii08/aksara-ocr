@@ -42,6 +42,7 @@ export OLD_PRINT_RATIO="${OLD_PRINT_RATIO:-0.35}"              # halftone paper 
 export REAL_REPEAT="${REAL_REPEAT:-2}"                         # copies of each scanned line (data/<script>/real_lines)
 export REAL_BOOK_CAP="${REAL_BOOK_CAP:-2400}"                 # lines per book before its copies are scaled down
 export MINIMAL_PAIR_RATIO="${MINIMAL_PAIR_RATIO:-0.1}"         # letters swapped for their usual misreading
+export RESTYLE_RATIO="${RESTYLE_RATIO:-0.0}"                   # another typeface by distortion: no gain measured
 
 echo "== $SCRIPT: $TRAIN_SAMPLES train / $VAL_SAMPLES val samples, $EPOCHS epochs, lr $LR, seed $SEED"
 echo "   dataset $DATASET_DIR"
