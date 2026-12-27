@@ -39,6 +39,7 @@ versions follow [Semantic Versioning](https://semver.org/) for the code and the 
   corrections right at `--min-gain 4`, measured on the checked lines), `eval/dev_eval.py --rescore`.
 - `train_corrections.jsonl`: 9,068 of the 48,501 scanned training lines corrected by `clean_labels.py`,
   212 left out.
+- `docs/EVALUATION.md`: results of the Javanese V2.6 and V2.7 training runs, which are not released.
 - `tools/review_page.py`: the places the first reviewer could not decide, one card at a time on a phone.
 
 ### Fixed

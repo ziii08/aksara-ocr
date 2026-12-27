@@ -69,3 +69,19 @@ both scripts, NusaAksara chars (all lines and printed lines) do not drop (the 95
 change stays above −0.1 points), exact does not drop, the stress
 test on unseen fonts does not drop, and short lines/single letters are not lost. Report the numbers
 in the pull request.
+
+## Training runs after V2.5 (Javanese, not released)
+
+V2.6 continues V2.5 with 48,501 instead of 19,030 scanned lines; V2.7 continues V2.6 with the corrected
+training labels. 15 epochs each. Chars correct / lines or images exact, in percent:
+
+| | V2.5 | V2.6 | V2.7 best (epoch 1) | V2.7 latest (epoch 15) |
+|---|---:|---:|---:|---:|
+| dev set, 570 checked lines | 98.79 / 70.5 | 98.88 / 73.5 | 98.91 / 73.3 | 98.76 / 71.6 |
+| stress test, 264 images | 95.91 / 60.6 | 96.50 / 63.3 | 96.47 / 65.2 | 95.94 / 65.9 |
+| stress test, 4 unseen fonts | 82.71 / 36.4 | 85.63 / 38.6 | 85.60 / 38.6 | 82.22 / 40.9 |
+| NusaAksara (report only) | 91.07 / 24.6 | 91.20 / 24.2 | 91.23 / 24.6 | 91.45 / 25.5 |
+
+V2.7 best and V2.6 cannot be told apart. More lines of the same books and cleaner labels no longer help on
+scanned print; what remains is typefaces the model has not seen (Satatagama: 65%). The stress test ran with
+`--mode auto --prep focus,frame,dots,light --varied --per-font 1`.
