@@ -19,7 +19,8 @@ from .recognizer import OCR, background_is_bright, otsu_threshold
 _lock = Lock()  # TFLite interpreters are not thread-safe
 
 MAX_SIDE = 2000          # downscale big phone photos before segmentation
-JUNK_CONF = 0.45         # auto mode: a line read this unsure next to good lines is noise, not text
+JUNK_CONF = 0.45         # auto mode: a line read this unsure next to good lines is noise, not text ...
+JUNK_HEIGHT = 0.7        # ... if it is also lower than this x the tallest good line
 LOW_CONF = 0.60          # characters below this are flagged in the UI
 SUNDA_SPACE_GAP = 0.35   # gap between chunks >= this * line height -> word space (Sunda only)
 # cleanup: "focus" (crop to bright panel), "frame" (edge bars), "dots" (halftone background, specks),
@@ -244,9 +245,20 @@ def split_stacked_lines(gray: np.ndarray, spans: list[tuple[int, int]], ac_min: 
     return out
 
 
+def close_stroke_breaks(mask: np.ndarray) -> np.ndarray:
+    """Stencil typefaces leave a narrow gap in the vertical strokes of a letter.
+    Closing it keeps the halves of a letter from being measured as two letters."""
+    dist = cv2.distanceTransform(mask, cv2.DIST_L2, 3)
+    if not (dist > 0).any():
+        return mask
+    k = int(round(float(np.median(dist[dist > 0])))) | 1  # a wider kernel joins tightly set lines
+    return cv2.morphologyEx(mask, cv2.MORPH_CLOSE, np.ones((k, 1), np.uint8)) if k >= 3 else mask
+
+
 def body_height(mask: np.ndarray) -> float:
     """Typical height of a letter body: median height of the bigger half of the ink components."""
-    n, _, st, _ = cv2.connectedComponentsWithStats(mask.astype(np.uint8), 8)
+    mask = close_stroke_breaks(mask.astype(np.uint8))
+    n, _, st, _ = cv2.connectedComponentsWithStats(mask, 8)
     if n < 2:
         return 0.0
     hs, areas = st[1:, cv2.CC_STAT_HEIGHT].astype(float), st[1:, cv2.CC_STAT_AREA].astype(float)
@@ -595,6 +607,14 @@ def prepare(gray: np.ndarray, prep: tuple[str, ...]) -> tuple[np.ndarray, int, i
     return gray, fx, fy, dotted
 
 
+def noise_lines(lines: list[dict]) -> list[bool]:
+    """Noise next to clearly read lines (moire strips above or below the text on screen photos) is
+    read with low confidence and is thin. A line as tall as the good ones is text the model is
+    unsure of, such as an unusual typeface, and is kept."""
+    tall = max((l["box"][3] for l in lines if l["conf"] >= 0.75), default=0)
+    return [l["conf"] < JUNK_CONF and l["box"][3] < JUNK_HEIGHT * tall for l in lines]
+
+
 def find_lines(gray: np.ndarray, mode: str) -> list[tuple[int, int]]:
     """Row spans of the text lines."""
     if mode != "auto":
@@ -699,8 +719,7 @@ def run_pipeline(gray: np.ndarray, script: str, set_key: str, mode: str, debug: 
         lines_out = [l for l, k in zip(lines_out, keep) if k]
         all_lines_text = [t for t, k in zip(all_lines_text, keep) if k]
     if mode == "auto" and any(l["conf"] >= 0.75 for l in lines_out):
-        # noise next to a clearly read line (moire strips above/below text on screen photos)
-        keep = [l["conf"] >= JUNK_CONF for l in lines_out]
+        keep = [not n for n in noise_lines(lines_out)]
         lines_out = [l for l, k in zip(lines_out, keep) if k]
         all_lines_text = [t for t, k in zip(all_lines_text, keep) if k]
     for line in lines_out:

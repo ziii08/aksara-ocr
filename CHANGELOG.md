@@ -49,6 +49,11 @@ versions follow [Semantic Versioning](https://semver.org/) for the code and the 
 - `tools/review_page.py`: the places the first reviewer could not decide, one card at a time on a phone.
 
 ### Fixed
+- Whole lines no longer disappear from a page: a line read with low confidence next to good ones was removed as
+  noise even when it was as tall as they are. Only thin strips are removed now.
+- Stencil typefaces are no longer cut into several lines through the gaps in their strokes. With both fixes V2.5
+  goes from 84.7% to 88.7% on Javanese typefaces it was not trained on (80 synthetic images); NusaAksara and the
+  scanned lines are unchanged.
 - Training keeps the checkpoint with the best mean of scanned-line and unseen-font error, not of scanned lines alone.
 - Generator: a font is not used for a letter it answers with a placeholder box, nor for a murda
   pasangan it draws exactly like the plain one (AB_wulang, Djoharudin, Istaka and Nawatura android).

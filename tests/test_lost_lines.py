@@ -1,0 +1,37 @@
+"""Lines that the page pipeline used to lose: unsure lines next to good ones, stencil letters."""
+import numpy as np
+
+from aksara_ocr import pipeline
+
+
+def line(conf: float, height: int) -> dict:
+    return {"conf": conf, "box": [0, 0, 500, height]}
+
+
+def test_only_thin_unsure_lines_are_noise():
+    lines = [line(0.9, 100), line(0.4, 95), line(0.4, 30), line(0.6, 30)]
+    assert pipeline.noise_lines(lines) == [False, False, True, False]
+
+
+def test_nothing_is_noise_without_a_good_line():
+    assert pipeline.noise_lines([line(0.3, 100), line(0.3, 20)]) == [False, False]
+
+
+def stencil_letters(gap: int) -> np.ndarray:
+    """Ten letters 40 px tall made of 8 px strokes, cut across the middle."""
+    mask = np.zeros((60, 400), np.uint8)
+    for x in range(10, 400, 39):
+        mask[10:50, x:x + 8] = 1
+        mask[10:50, x + 18:x + 26] = 1
+        mask[10:18, x:x + 26] = 1
+    mask[30:30 + gap] = 0
+    return mask
+
+
+def test_a_cut_through_the_strokes_does_not_halve_the_letters():
+    assert pipeline.body_height(stencil_letters(0)) == 40
+    assert pipeline.body_height(stencil_letters(2)) == 40
+
+
+def test_a_wide_gap_stays_a_gap():
+    assert pipeline.body_height(stencil_letters(12)) < 25
