@@ -83,5 +83,25 @@ training labels. 15 epochs each. Chars correct / lines or images exact, in perce
 | NusaAksara (report only) | 91.07 / 24.6 | 91.20 / 24.2 | 91.23 / 24.6 | 91.45 / 25.5 |
 
 V2.7 best and V2.6 cannot be told apart. More lines of the same books and cleaner labels no longer help on
-scanned print; what remains is typefaces the model has not seen (Satatagama: 65%). The stress test ran with
+scanned print; what remains is typefaces the model has not seen (Satatagama: 65%, at this size a broken
+1 px outline that is hard to read by eye too). The stress test ran with
 `--mode auto --prep focus,frame,dots,light --varied --per-font 1`.
+
+## Do the converted fonts help? (short comparison before V2.8)
+
+Three trainings of 2 epochs from the V2.5 weights, 15,000 rendered lines each (Jawa: plus the same 3,000 scanned
+lines), LR 1e-4: **A** with the fonts used so far, **B** with the converted legacy fonts as well, **C** like B with
+`RESTYLE_RATIO=0.3`. Stress test with `--per-font 3 --seed 128`, chars correct in percent:
+
+| | images | V2.5 | A | B | C |
+|---|---:|---:|---:|---:|---:|
+| Jawa, unseen fonts | 238 | 83.49 | 83.82 | 83.88 | 83.89 |
+| Jawa, converted fonts trained on in B and C | 252 | 88.93 | 89.47 | 92.17 | 91.88 |
+| Jawa, dev set | 570 | 98.79 | 98.74 | 98.70 | 98.73 |
+| Sunda, unseen fonts | 123 | 97.61 | 97.03 | 97.94 | 97.89 |
+| Sunda, converted fonts trained on in B and C | 126 | 74.09 | 73.19 | 80.23 | 79.82 |
+
+A to B on unseen fonts: Jawa +0.06 (95% interval over images -1.02..+1.07), Sunda +0.91 (+0.27..+2.09; three of
+its four unseen fonts are one family). Restyling adds nothing, so it stays off. The unseen Javanese fonts were held
+back by the page pipeline, not by the model: with the two fixes for lost and split lines V2.5 itself goes from 84.67
+to 88.66 on them (another set of 80 images). The runs above were made before those fixes.
