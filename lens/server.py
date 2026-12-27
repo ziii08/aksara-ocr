@@ -6,7 +6,8 @@
 
 It runs aksara_ocr.pipeline, the same code the evaluators score. Standard-library HTTP server;
 needs only the runtime dependencies (ai-edge-litert, opencv, numpy). Model sets are read from
-models/ (see models/README.md). Uploaded images are not stored unless --log is given.
+models/ (see models/README.md). Uploaded images are not stored unless --log is given, or the user
+presses "Simpan koreksi" for one image (outputs/lens_corrections/, see tools/export_corrections.py).
 """
 from __future__ import annotations
 
@@ -33,6 +34,9 @@ from aksara_ocr.models import available_sets, available_sets_map, default_set  #
 
 LOG_DIR = ROOT / "outputs" / "lens_log"
 LOG_ENABLED = False  # --log: keep each tested image + result to study failures (stays on this machine)
+# "Simpan koreksi" in the page: the image + the text the user confirmed, line by line (stays on this machine)
+CORR_DIR = ROOT / "outputs" / "lens_corrections"
+MAX_TRUTH = 20_000
 MAX_BODY = 40 * 1024 * 1024
 
 
@@ -70,17 +74,49 @@ def handle_ocr(req: dict) -> dict:
     return res
 
 
+def pair_lines(lines: list[dict], truth: str) -> list[dict] | None:
+    """Pair the confirmed text with the boxes of the lines that were read: one text line per read
+    line, in order. None when the user added or removed lines (the image is still kept)."""
+    read = [l for l in lines if l.get("text")]
+    rows = truth.strip("\n").split("\n")
+    if not read or len(rows) != len(read):
+        return None
+    return [{"box": [round(v) for v in l["box"]], "read": l["text"], "truth": t.strip()} for l, t in zip(read, rows)]
+
+
+def save_image(data_url: str, folder: Path) -> str:
+    """Store an uploaded image once, named by its hash; returns the file name."""
+    raw = base64.b64decode(data_url.split(",", 1)[-1])
+    head = data_url[:40]
+    ext = ".jpg" if "jpeg" in head or "jpg" in head else ".webp" if "webp" in head else ".png"
+    folder.mkdir(parents=True, exist_ok=True)
+    path = folder / f"{hashlib.sha1(raw).hexdigest()[:12]}{ext}"
+    if not path.exists():
+        path.write_bytes(raw)
+    return path.name
+
+
+def handle_correction(req: dict) -> dict:
+    """Keep the image with the text the user confirmed or corrected, for evaluation and training data."""
+    script, truth = req.get("script"), req.get("truth", "")
+    if script not in ("jawa", "sunda"):
+        raise ValueError("aksara harus jawa atau sunda")
+    if not isinstance(truth, str) or not truth.strip() or len(truth) > MAX_TRUTH:
+        raise ValueError("teks koreksi kosong atau terlalu panjang")
+    decode_image(req["image"])  # refuse what is not an image before storing it
+    name = save_image(req["image"], CORR_DIR)
+    lines = pair_lines(req.get("lines", []), truth)
+    entry = {"time": time.strftime("%Y-%m-%d %H:%M:%S"), "image": name, "script": script,
+             "model_set": req.get("model_set"), "crop": req.get("crop"), "read": req.get("read", ""),
+             "truth": truth, "edited": truth.strip() != req.get("read", "").strip(), "lines": lines}
+    with (CORR_DIR / "corrections.jsonl").open("a", encoding="utf-8") as f:
+        f.write(json.dumps(entry, ensure_ascii=False) + "\n")
+    return {"image": name, "lines": len(lines) if lines else 0, "paired": lines is not None}
+
+
 def log_request(req: dict, res: dict) -> None:
     """Keep each distinct image once (by hash) and append every run's settings + output."""
-    raw = base64.b64decode(req["image"].split(",", 1)[-1])
-    h = hashlib.sha1(raw).hexdigest()[:12]
-    head = req["image"][:40]
-    ext = ".jpg" if "jpeg" in head or "jpg" in head else ".webp" if "webp" in head else ".png"
-    LOG_DIR.mkdir(parents=True, exist_ok=True)
-    img_path = LOG_DIR / f"{h}{ext}"
-    if not img_path.exists():
-        img_path.write_bytes(raw)
-    entry = {"time": time.strftime("%Y-%m-%d %H:%M:%S"), "image": img_path.name,
+    entry = {"time": time.strftime("%Y-%m-%d %H:%M:%S"), "image": save_image(req["image"], LOG_DIR),
              "settings": {**{k: req.get(k) for k in ("script", "model_set", "mode", "crop", "compare_set")},
                           "prep": list(req.get("prep", pipeline.DEFAULT_PREP))},
              "script": res["script"], "text": res["text"], "conf": res["conf"], "auto": res.get("auto"),
@@ -115,19 +151,22 @@ class Handler(BaseHTTPRequestHandler):
             self._send(404, b"not found", "text/plain")
 
     def do_POST(self):  # noqa: N802
-        if self.path != "/api/ocr":
+        handler = {"/api/ocr": handle_ocr, "/api/correction": handle_correction}.get(self.path)
+        if handler is None:
             return self._send(404, b"not found", "text/plain")
         try:
             n = int(self.headers.get("Content-Length", 0))
             if n > MAX_BODY:
                 return self._json(413, {"error": "gambar terlalu besar (maks 40 MB)"})
-            self._json(200, handle_ocr(json.loads(self.rfile.read(n))))
+            self._json(200, handler(json.loads(self.rfile.read(n))))
+        except ValueError as e:  # bad input: say what is wrong
+            self._json(400, {"error": str(e)})
         except Exception as e:  # surface pipeline errors in the UI
             traceback.print_exc()
             self._json(500, {"error": f"{type(e).__name__}: {e}"})
 
     def log_message(self, fmt, *args):
-        if "/api/ocr" in (args[0] if args else ""):
+        if "/api/" in (args[0] if args else ""):
             sys.stderr.write(f"{self.address_string()} {fmt % args}\n")
 
 
