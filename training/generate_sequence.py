@@ -37,6 +37,7 @@ import tarfile
 import time
 import unicodedata
 import zlib
+from collections import Counter
 from functools import cache, lru_cache
 from pathlib import Path
 
@@ -421,6 +422,9 @@ REALISTIC_RATIO = _env_float("REALISTIC_RATIO", 0.8)
 WIKISOURCE_RATIO = _env_float("WIKISOURCE_RATIO", 0.8)
 OLD_PRINT_RATIO = _env_float("OLD_PRINT_RATIO", 0.35)
 REAL_REPEAT = int(_env_float("REAL_REPEAT", 2))  # copies of every scanned training line
+# V2.6: books differ from 6 to 600 proofread pages; a book with more lines than this gets fewer
+# copies per line (all its lines are still used), so two long books do not dominate the scans.
+REAL_BOOK_CAP = int(_env_float("REAL_BOOK_CAP", 2400))
 SYNTH_PUNCTUATION = [".", ",", "-", "?", "!", ":"]
 
 
@@ -1485,6 +1489,17 @@ def _worker(job: tuple) -> list[dict]:
     return generate_samples(script, split, count, output_dir, ScriptVocab(script), natural_ratio, first)
 
 
+def real_copies(rows: list[dict], repeat: int, cap: int, rnd: random.Random) -> list[int]:
+    """Copies of each training line: `repeat`, scaled down for books with more than `cap` lines
+    so that each book contributes at most about cap * repeat images (rounded at random per line)."""
+    per_book = Counter(r["file"].split("/")[0] for r in rows)
+    out = []
+    for r in rows:
+        share = repeat * min(1.0, cap / per_book[r["file"].split("/")[0]]) if cap > 0 else repeat
+        out.append(int(share) + (rnd.random() < share - int(share)))
+    return out
+
+
 def _real_worker(job: tuple) -> list[dict]:
     rows, split, first, output_dir, script, seed = job
     random.seed(seed)
@@ -1499,7 +1514,7 @@ def _real_worker(job: tuple) -> list[dict]:
                 continue
             raw = np.frombuffer(tar.extractfile(row["file"]).read(), np.uint8)
             gray = cv2.imdecode(raw, cv2.IMREAD_GRAYSCALE)
-            for copy in range(REAL_REPEAT if split == "train" else 1):
+            for copy in range(row["copies"] if split == "train" else 1):
                 name = f"{split}/real_{first + k:06d}_{copy}.png"
                 cv2.imwrite(str(output_dir / name), realistic.augment_real(gray, first=copy == 0))
                 out.append({"filename": name, "labels": labels, "text": row["text"], "source": "wikisource_scan",
@@ -1513,6 +1528,8 @@ def add_real_lines(script: str, split: str, output_dir: Path, pool) -> list[dict
     if not index.exists() or REAL_REPEAT < 1:
         return []
     rows = [json.loads(line) for line in index.read_text(encoding="utf-8").splitlines()]
+    for row, n in zip(rows, real_copies(rows, REAL_REPEAT, REAL_BOOK_CAP, random.Random(77))):
+        row["copies"] = n
     (output_dir / split).mkdir(parents=True, exist_ok=True)
     step = 400
     jobs = [(rows[a: a + step], split, a, output_dir, script, 77_000 + a) for a in range(0, len(rows), step)]
