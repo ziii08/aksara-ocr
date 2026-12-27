@@ -22,7 +22,7 @@ finds the lines on a photo, screenshot or scan, cleans the page and decides betw
   between training and validation by work.
 - Fonts: 27 Javanese and 13 Sundanese fonts, 20% of them held out for validation
   (data/fonts/README.md). Only 10 are redistributable; the others were used locally.
-- Jawa scans: 19,030 lines from 33 public-domain books (Wikimedia Commons) with Wikisource
+- Jawa scans: 19,030 lines from 34 public-domain books (Wikimedia Commons) with Wikisource
   transcriptions; 4 more books for validation (data/jawa/real_lines/README.md).
 - Not used for training: NusaAksara, user photos.
 
