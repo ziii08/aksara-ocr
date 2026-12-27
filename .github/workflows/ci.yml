@@ -4,6 +4,8 @@ on:
   push:
     branches: [main]
   pull_request:
+    # edited: a changed pull request title is checked again (it becomes the squash commit)
+    types: [opened, synchronize, reopened, edited]
 
 permissions:
   contents: read
