@@ -30,9 +30,9 @@ RELEASES = {
     },
 }
 REAL_LINES = {
-    "tag": "data-real-lines-jawa-v1",
+    "tag": "data-real-lines-jawa-v2",  # v1 (V2.5 training, 19,030 lines) stays in its own release
     "file": "images.tar",
-    "sha256": "0a2f9303b6f9dfd28a07abe3c3dfe5f1b630dc9b57eaf5399797352a4f191d17",
+    "sha256": "90724dd934b899d40c726c5ad14968c7c2474ef758138d5cfe056ae6fc075347",
     "dest": ROOT / "data" / "jawa" / "real_lines" / "images.tar",
 }
 
@@ -68,7 +68,7 @@ def fetch(tag: str, name: str, digest: str, dest: Path) -> bool:
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--set", default="v2.5", choices=sorted(RELEASES))
-    ap.add_argument("--real-lines", action="store_true", help="also the scanned Javanese lines (63 MB, for training)")
+    ap.add_argument("--real-lines", action="store_true", help="also the scanned Javanese lines (167 MB, for training)")
     a = ap.parse_args()
     rel, ok = RELEASES[a.set], True
     folder = ROOT / "models" / a.set

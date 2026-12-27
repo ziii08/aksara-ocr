@@ -10,7 +10,7 @@ Sunda: Dense 256 + 1×BiLSTM(128), 69 labels (with space and Latin punctuation).
 ```bash
 pip install -e ".[train]"          # TensorFlow, Pillow with Raqm, SciPy, fontTools
 python tools/fonts_manifest.py     # which fonts you have (see data/fonts/README.md)
-python tools/fetch_models.py --real-lines   # Jawa only: scanned lines (63 MB), optional
+python tools/fetch_models.py --real-lines   # Jawa only: scanned lines (167 MB), optional
 python training/generate_sequence.py --script jawa --train-samples 100000 --val-samples 5000 \
     --natural-ratio 0.7 --seed 25
 ```
@@ -22,7 +22,7 @@ in the wrong place and the labels stop matching the images. Where the lines come
 |---|---|---|
 | Text corpora, `data/<script>/corpus_v2/` | 70% (`--natural-ratio`) | NusaX sentences and Wikisource running text (`WIKISOURCE_RATIO` 0.8 of them) |
 | Random syllables | 30% | hard negatives: rare letters, confusable pairs, every sandhangan/rarangken |
-| Scanned lines (Jawa) | + 2 copies of each (`REAL_REPEAT`) | `data/jawa/real_lines/` |
+| Scanned lines (Jawa) | + 2 copies of each (`REAL_REPEAT`), fewer for books over `REAL_BOOK_CAP` lines | `data/jawa/real_lines/` |
 
 80% of the rendered lines are drawn on a page and cut out and cleaned the way the OCR pipeline
 does it (`REALISTIC_RATIO`, `training/realistic.py`); the rest go straight onto the canvas. On top
