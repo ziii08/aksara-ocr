@@ -8,8 +8,13 @@ a screenshot or a scan, get Unicode text you can copy, from a single word to a p
 
 | NusaAksara (real documents) | characters correct | lines exactly right |
 |---|---:|---:|
-| Javanese, 809 lines | **91.1%** | 24.6% |
-| Sundanese, 823 lines | **95.9%** | 57.8% |
+| Javanese, printed, 315 lines | **93.8%** | 28.9% |
+| Javanese, handwritten, 470 lines | 88.9% | 20.4% |
+| Sundanese, printed, 823 lines | **95.9%** | 57.8% |
+
+The models are trained for printed text; handwriting is read but not targeted yet. All 809 Javanese
+lines: 91.1% / 24.6%. Sundanese labels often leave out printed punctuation; the letters alone are
+97.3% correct. On 600 lines of other scanned Javanese books (development set): 95.7%.
 
 General-purpose models do far worse on these scripts: in the NusaAksara paper GPT-4o, Gemini 1.5
 Flash and PP-OCRv3 have character error rates above 100%.

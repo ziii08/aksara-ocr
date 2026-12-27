@@ -12,6 +12,11 @@ versions follow [Semantic Versioning](https://semver.org/) for the code and the 
 - Training: warm start that maps the output layer by label name (new classes no longer discard the
   old output layer), `--mixed-precision`, configurable input width (`IMG_WIDTH`, e.g. 768).
 - `eval/lens_eval.py --auto` scores the automatic script choice.
+- NusaAksara results per kind of document (standard print, bold old print, handwritten, charts) and
+  a `letters` metric without punctuation: Javanese printed lines 93.82%, handwritten 88.87% (58% of
+  the lines); Sundanese letters 97.33%.
+- `eval/dev_eval.py`: development set of 600 scanned Javanese lines from 4 books outside training
+  (95.65% with V2.5), so that variants are chosen without looking at NusaAksara.
 
 ### Fixed
 - `OCR()` accepts a model folder given as a string.

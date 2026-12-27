@@ -35,6 +35,20 @@ NusaAksara (real documents; the pipeline as shipped, orthography-constrained dec
 | Jawa, 809 lines | **91.07%** | **24.6%** |
 | Sunda, 823 lines | **95.85%** | **57.8%** |
 
+By kind of document (`eval/nusaaksara_groups.json`, judged by eye per document):
+
+| | lines | chars correct | lines exact | letters only (no punctuation) |
+|---|---:|---:|---:|---:|
+| Jawa, standard print | 243 | 95.36% | 33.7% | 95.67% |
+| Jawa, bold old print | 72 | 88.97% | 12.5% | 88.67% |
+| Jawa, handwritten | 470 | 88.87% | 20.4% | 89.79% |
+| Jawa, letter charts | 24 | 67.35% | 50.0% | 64.44% |
+| Sunda, print (all) | 823 | 95.85% | 57.8% | 97.33% |
+
+More than half of the Javanese test lines are handwritten, which the models are not trained for.
+Development set (600 lines from 4 scanned Javanese books, not NusaAksara, `eval/dev_eval.py`):
+95.65% chars, 36.2% exact.
+
 History (same metric): July 2026 app model Jawa 55.9% / Sunda 83.1%, V2.1 75.3 / 89.8,
 V2.3 86.6 / 93.5 (with the current pipeline), V2.4 90.5 / 95.7. In the NusaAksara paper, GPT-4o,
 Gemini 1.5 Flash and PP-OCRv3 have a character error rate above 100% on both scripts.

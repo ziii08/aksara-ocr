@@ -8,8 +8,13 @@ layar atau hasil scan, dan dapatkan teks Unicode yang bisa disalin, dari satu ka
 
 | NusaAksara (dokumen asli) | karakter benar | baris persis benar |
 |---|---:|---:|
-| Jawa, 809 baris | **91,1%** | 24,6% |
-| Sunda, 823 baris | **95,9%** | 57,8% |
+| Jawa, cetakan, 315 baris | **93,8%** | 28,9% |
+| Jawa, tulisan tangan, 470 baris | 88,9% | 20,4% |
+| Sunda, cetakan, 823 baris | **95,9%** | 57,8% |
+
+Model dilatih untuk teks cetakan; tulisan tangan tetap dibaca tapi belum jadi sasaran. Semua 809
+baris Jawa: 91,1% / 24,6%. Label Sunda sering tidak menulis tanda baca yang tercetak; hurufnya saja
+97,3% benar. Pada 600 baris scan buku Jawa lain (data dev): 95,7%.
 
 ## Mulai cepat
 
