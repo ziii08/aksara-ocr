@@ -3,6 +3,7 @@
 
     python tools/fetch_models.py                 # default model set -> models/v2.5/
     python tools/fetch_models.py --set v2.5 --real-lines
+    python tools/fetch_models.py --checkpoints         # Keras weights to fine-tune -> checkpoints/v2.5/
 
 Every file is checked against the SHA-256 below; a mismatch is deleted and reported.
 """
@@ -26,6 +27,11 @@ RELEASES = {
             "aksara_sunda_ocr.tflite": "4c57f3b853991ddb4ec16b4e9bc20c6d2c613d2e179feab279d7d351798089b9",
             "labels_jawa.json": "22e86d1f11d58ada9ca001e132fbeff34b473b07bf86bde838cec00795501844",
             "labels_sunda.json": "262046a4e7c61727ace2ce7ac6252923e3f76018a7da33f5e82bfecceef52f98",
+        },
+        # Keras weights of the same models, to warm-start training (INITIAL_WEIGHTS); release name -> local name
+        "checkpoints": {
+            "aksara_jawa_crnn_v2.5.weights.h5": ("jawa.weights.h5", "43141df1843576e0a56bef4c1c2d51d638d6aefa12d3a2447c2059ab4f53541d"),
+            "aksara_sunda_crnn_v2.5.weights.h5": ("sunda.weights.h5", "608c2685025f9f95d9ae1f17af7a18ed0026f08f4b1e72421ff0935824e29e78"),
         },
     },
 }
@@ -69,12 +75,16 @@ def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--set", default="v2.5", choices=sorted(RELEASES))
     ap.add_argument("--real-lines", action="store_true", help="also the scanned Javanese lines (167 MB, for training)")
+    ap.add_argument("--checkpoints", action="store_true", help="also the Keras weights to fine-tune (97 MB) -> checkpoints/<set>/")
     a = ap.parse_args()
     rel, ok = RELEASES[a.set], True
     folder = ROOT / "models" / a.set
     for name, digest in rel["files"].items():
         ok &= fetch(rel["tag"], name, digest, folder / name)
     (folder / "info.json").write_text(json.dumps(rel["info"]) + "\n")
+    if a.checkpoints:
+        for name, (local, digest) in rel.get("checkpoints", {}).items():
+            ok &= fetch(rel["tag"], name, digest, ROOT / "checkpoints" / a.set / local)
     if a.real_lines:
         ok &= fetch(REAL_LINES["tag"], REAL_LINES["file"], REAL_LINES["sha256"], REAL_LINES["dest"])
     return 0 if ok else 1

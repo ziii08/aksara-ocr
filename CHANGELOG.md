@@ -26,6 +26,9 @@ versions follow [Semantic Versioning](https://semver.org/) for the code and the 
   (two Bible translations) from dominating; `tools/real_lines/fetch_pages.py --max-pages`,
   `pack_lines.py --max-per-book` and `--new-val` make the old limits options.
 
+- Keras weights of the V2.5 models in the v2.5.0 release, to fine-tune:
+  `python tools/fetch_models.py --checkpoints`.
+
 ### Fixed
 - `OCR()` accepts a model folder given as a string.
 
