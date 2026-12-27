@@ -6,7 +6,9 @@ Text: CC BY-SA 4.0 (Wikisource contributors). Scans: public domain (old prints).
 Reads .cache/wikisource/jv/aksara.jsonl (made from the official dump), writes
 .cache/wikisource/pages/<book id>/<page>.jpg and books.json. Downloads the original PDF of each
 book once (page thumbnails are rate limited) and renders the transcribed pages with pdftoppm.
+Pages already on disk are kept, so raising --max-pages later only fetches the new ones.
 """
+import argparse
 import hashlib
 import json
 import subprocess
@@ -20,7 +22,7 @@ ROOT = Path(__file__).resolve().parents[2]
 CACHE = ROOT / ".cache" / "wikisource"
 OUT = CACHE / "pages"
 UA = {"User-Agent": "aksara-ocr-research/0.1"}
-WIDTH, MAX_PAGES, MIN_CHARS, MIN_PAGES, MAX_PDF_MB = 1280, 90, 250, 6, 140
+WIDTH, MIN_CHARS, MIN_PAGES = 1280, 250, 6
 # handwriting (different letterforms), and the source of several NusaAksara test lines
 SKIP = ("BL MSS", "L.Or.", "D Or.", "Add. ", "Serat Damar Wulan", "Pararaton", "AJA NYUPLIK", "Kajawen 52")
 
@@ -60,6 +62,10 @@ def fetch_licenses(names):
 
 
 def main():
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap.add_argument("--max-pages", type=int, default=0, help="proofread pages per book, spread over the book (0 = all; V2.5 data used 90)")
+    ap.add_argument("--max-pdf-mb", type=float, default=140, help="skip books whose PDF is larger")
+    a = ap.parse_args()
     books = defaultdict(list)
     for line in open(CACHE / "jv" / "aksara.jsonl", encoding="utf-8"):
         p = json.loads(line)
@@ -75,12 +81,13 @@ def main():
         if "public domain" not in lic.lower() and not lic.upper().startswith("CC"):
             print("skip (licence):", lic, name, flush=True)
             continue
-        if size > MAX_PDF_MB * 1e6 or not name.lower().endswith(".pdf"):
+        if size > a.max_pdf_mb * 1e6 or not name.lower().endswith(".pdf"):
             print("skip (size):", round(size / 1e6), "MB", name, flush=True)
             continue
         pages = sorted(books[name])
-        step = max(1, len(pages) / MAX_PAGES)
-        chosen = sorted({pages[int(i * step)] for i in range(min(MAX_PAGES, len(pages)))})
+        limit = a.max_pages or len(pages)
+        step = max(1, len(pages) / limit)
+        chosen = sorted({pages[int(i * step)] for i in range(min(limit, len(pages)))})
         index[hashlib.sha1(name.encode()).hexdigest()[:8]] = {"name": name, "license": lic, "url": url, "mb": round(size / 1e6), "pages": chosen}
     (OUT / "books.json").write_text(json.dumps(index, ensure_ascii=False, indent=1))
     print("books", len(index), "pages", sum(len(b["pages"]) for b in index.values()), "MB", sum(b["mb"] for b in index.values()), flush=True)
