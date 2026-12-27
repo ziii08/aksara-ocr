@@ -4,6 +4,7 @@ import pytest
 
 pytest.importorskip("fontTools")
 pytest.importorskip("PIL")
+pytest.importorskip("scipy")
 from training.generate_sequence import real_copies  # noqa: E402
 
 

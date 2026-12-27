@@ -41,6 +41,7 @@ dev = [
     "ruff>=0.6",
     "pillow>=10.1",
     "fonttools>=4.47",
+    "scipy>=1.11",  # imported by the generator (tests/test_generator.py)
 ]
 
 [project.urls]
