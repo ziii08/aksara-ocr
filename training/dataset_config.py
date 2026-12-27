@@ -21,7 +21,8 @@ def fingerprint(script: str, args: list[str]) -> str:
     h = hashlib.sha256()
     h.update(repr((script, args, [(k, os.environ.get(k, "")) for k in KNOBS])).encode())
     files = [ROOT / "training" / "generate_sequence.py", ROOT / "training" / "realistic.py",
-             ROOT / "aksara_ocr" / "vocab.py", ROOT / "aksara_ocr" / "orthography.py"]
+             ROOT / "aksara_ocr" / "vocab.py", ROOT / "aksara_ocr" / "orthography.py",
+             ROOT / "aksara_ocr" / "scan_labels.py"]
     files += sorted((ROOT / "data" / script).rglob("*.json*"))
     files += sorted((ROOT / "data" / "fonts" / script).glob("*.[ot]tf"))
     for path in files:

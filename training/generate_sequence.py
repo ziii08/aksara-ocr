@@ -50,7 +50,7 @@ from scipy.ndimage import gaussian_filter, map_coordinates
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(PROJECT_ROOT))
 
-from aksara_ocr import orthography  # noqa: E402
+from aksara_ocr import orthography, scan_labels  # noqa: E402
 from aksara_ocr.vocab import ScriptVocab  # noqa: E402
 from training import realistic  # noqa: E402
 
@@ -1556,7 +1556,7 @@ def add_real_lines(script: str, split: str, output_dir: Path, pool) -> list[dict
     index = real_lines_dir(script) / f"{split}.jsonl"
     if not index.exists() or REAL_REPEAT < 1:
         return []
-    rows = [json.loads(line) for line in index.read_text(encoding="utf-8").splitlines()]
+    rows = scan_labels.load(index.parent, split)
     for row, n in zip(rows, real_copies(rows, REAL_REPEAT, REAL_BOOK_CAP, random.Random(77))):
         row["copies"] = n
     (output_dir / split).mkdir(parents=True, exist_ok=True)
