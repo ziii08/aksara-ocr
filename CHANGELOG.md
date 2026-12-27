@@ -18,6 +18,10 @@ versions follow [Semantic Versioning](https://semver.org/) for the code and the 
 - `eval/dev_eval.py`: development set of 600 scanned Javanese lines from 4 books outside training
   (95.65% with V2.5), so that variants are chosen without looking at NusaAksara.
 
+- Lens: "Simpan koreksi" keeps the photo and the text you confirmed or corrected, line by line, on
+  your machine (`outputs/lens_corrections/`); `tools/export_corrections.py` turns them into line images
+  for `eval/dev_eval.py`. A way to build a real Sundanese test set, which does not exist openly.
+
 ### Fixed
 - `OCR()` accepts a model folder given as a string.
 

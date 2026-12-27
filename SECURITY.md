@@ -17,5 +17,6 @@ on GitHub. Describe the problem, how to reproduce it and the impact. You will ge
   and decodes any uploaded image. It listens on 127.0.0.1 by default; use `--tailscale` or a
   private network to reach it from a phone, and do not expose it to the internet.
 - With `--log`, Lens stores every uploaded image under `outputs/lens_log/` on the machine running it.
+- "Simpan koreksi" stores that one image and its corrected text under `outputs/lens_corrections/`.
 - Model files are loaded with the TFLite runtime; only load model sets you trust, and check
   downloads against the SHA-256 in `tools/fetch_models.py` (the script does this).

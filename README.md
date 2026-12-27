@@ -44,7 +44,9 @@ for line in result["lines"]:
 
 **Aksara Lens** works like Google Lens: the photo is dimmed, the text it read is highlighted, and
 you can select letters or whole lines and copy them. It runs on your machine; open it from your
-phone over a private network (`--tailscale`). Images are not stored unless you start it with `--log`.
+phone over a private network (`--tailscale`). Images are not stored unless you start it with `--log`
+or press **Simpan koreksi**, which keeps that photo with the text you corrected, on your machine, as test
+data (`tools/export_corrections.py`).
 
 ## How it works
 
