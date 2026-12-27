@@ -11,7 +11,13 @@ Writes outputs/lens_eval/<tag>_<script>/{preds.jsonl, report.md}. Metrics:
 - literal : the text as a person would copy it: NFC, whitespace runs collapsed to one space,
             ZWNJ/ZWJ kept (they decide between a visible pangkon and a pasangan). Jawa models have
             no space class yet, so this is far below `exact` for Jawa.
+- letters : `chars` without punctuation and symbols. NusaAksara Sunda labels often leave out a full
+            stop or quote that is printed, so this shows the reading of the letters alone.
 - writable: share of outputs that orthography.check accepts (no impossible sequences).
+
+Every metric is also given per kind of document (eval/nusaaksara_groups.json): standard print, bold old
+print, handwritten, charts. "printed" = both kinds of print, the target of this OCR; handwriting is
+reported but is a different task (the models are trained on printed lines).
 
 --compare adds a paired bootstrap over source documents (lines of one page are not independent):
 95% interval of the change in `chars`.
@@ -23,30 +29,17 @@ import json
 import random
 import sys
 import time
-import unicodedata
 from pathlib import Path
 
 import cv2
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-from aksara_ocr import orthography, pipeline  # noqa: E402
-from aksara_ocr.metrics import clean, levenshtein  # noqa: E402
+from aksara_ocr import pipeline  # noqa: E402
 from aksara_ocr.models import default_set  # noqa: E402
-from eval.common import DATA, OUT_ROOT, nusaaksara  # noqa: E402
+from eval.common import DATA, OUT_ROOT, PRINTED, doc_of, nusaaksara, nusaaksara_group, score, summarize  # noqa: E402
 
-
-def norm(script: str, text: str) -> str:
-    t = clean(text)
-    return orthography.canonical_sort_jawa(t) if script == "jawa" else t
-
-
-def literal(text: str) -> str:
-    return " ".join(unicodedata.normalize("NFC", text).split())
-
-
-def doc_of(file: str) -> str:
-    return Path(file).stem.rsplit("_", 1)[0]  # <Script>_<doc>_<line>.png
+GROUP_ORDER = ("printed", "print", "print_bold", "handwritten", "chart")
 
 
 def bootstrap(rows: list[dict], old: dict[str, dict], n: int = 2000, seed: int = 0) -> tuple[float, float, float]:
@@ -97,38 +90,47 @@ def main() -> None:
             r = pipeline.ocr_image(g, "auto", a.set, a.mode, pipeline.DEFAULT_PREP, not a.all_text)
         else:
             r = pipeline.run_pipeline(g, a.script, a.set, a.mode, False, pipeline.DEFAULT_PREP, not a.all_text)
-        gt, pred = norm(a.script, m["transcription"]), norm(a.script, r["text"])
-        lit_gt, lit_pred = literal(m["transcription"]), literal(r["text"])
         fixed = sum(c.get("orthography_fixed", False) for l in r["lines"] for c in l["chunks"])
-        rows.append({"file": m["file"], "gt": m["transcription"], "pred": r["text"], "lines": len(r["lines"]),
-                     "edits": levenshtein(gt, pred), "n": len(gt), "exact": gt == pred,
-                     "literal_edits": levenshtein(lit_gt, lit_pred), "literal_n": len(lit_gt),
-                     "literal_exact": lit_gt == lit_pred, "spaced_exact": lit_gt == lit_pred,
-                     "writable": orthography.is_valid(a.script, r["text"]), "ortho_fixed": fixed,
-                     "script_read": "+".join(r.get("scripts", [r["script"]]))})
+        rows.append({"file": m["file"], "group": nusaaksara_group(a.script, m["file"]), "gt": m["transcription"],
+                     "pred": r["text"], "lines": len(r["lines"]), **score(a.script, m["transcription"], r["text"]),
+                     "ortho_fixed": fixed, "script_read": "+".join(r.get("scripts", [r["script"]]))})
     with open(out / "preds.jsonl", "w", encoding="utf-8") as f:
         for r in rows:
             f.write(json.dumps(r, ensure_ascii=False) + "\n")
-    n, e = sum(r["n"] for r in rows), sum(r["edits"] for r in rows)
-    ln, le = sum(r["literal_n"] for r in rows), sum(r["literal_edits"] for r in rows)
+    tot = summarize(rows)
     pct = lambda k: 100 * sum(bool(r[k]) for r in rows) / max(len(rows), 1)  # noqa: E731
     lines = [f"# Lens eval: {a.script}{' (auto)' if a.auto else ''}, model set {a.set}, mode {a.mode}, "
              f"script filter {'off' if a.all_text else 'on'}, "
              f"orthography decoding {'off' if a.no_ortho else 'on'}",
              "", f"images: {len(rows)}, {time.time() - t0:.0f} s", "",
-             f"- chars: **{100 * (1 - e / max(n, 1)):.2f}%** ({e} edits / {n})",
-             f"- exact: **{pct('exact'):.1f}%** ({sum(r['exact'] for r in rows)}/{len(rows)})",
-             f"- literal: chars {100 * (1 - le / max(ln, 1)):.2f}%, exact {pct('literal_exact'):.1f}%",
+             f"- chars: **{tot['chars']:.2f}%** ({tot['edits']} edits / {tot['n']})",
+             f"- exact: **{tot['exact']:.1f}%** ({sum(r['exact'] for r in rows)}/{len(rows)})",
+             f"- literal: chars {tot['literal_chars']:.2f}%, exact {tot['literal_exact']:.1f}%",
+             f"- letters (no punctuation): chars {tot['letters_chars']:.2f}%, exact {tot['letters_exact']:.1f}%",
              f"- writable: {pct('writable'):.1f}% of outputs; lines re-read by the orthography decoder: "
              f"{sum(r['ortho_fixed'] for r in rows)}"]
     if a.auto:
         wrong = sum(r["script_read"] != a.script for r in rows)
         lines.append(f"- script chosen automatically{'' if a.no_per_line else ' per line'}: {wrong} images not read "
                      f"entirely as {a.script}")
+    groups = {g: [r for r in rows if r["group"] == g or (g == "printed" and r["group"] in PRINTED)] for g in GROUP_ORDER}
+    groups = {g: rs for g, rs in groups.items() if rs} if len({r["group"] for r in rows}) > 1 else {}
+    if groups:
+        lines += ["", "| kind of document | docs | images | chars | exact | letters chars | letters exact | literal chars |",
+                  "|---|---:|---:|---:|---:|---:|---:|---:|"]
+        for g, rs in groups.items():
+            s_ = summarize(rs)
+            lines.append(f"| {g} | {len({doc_of(r['file']) for r in rs})} | {len(rs)} | {s_['chars']:.2f}% | "
+                         f"{s_['exact']:.1f}% | {s_['letters_chars']:.2f}% | {s_['letters_exact']:.1f}% | "
+                         f"{s_['literal_chars']:.2f}% |")
     if a.compare:
         old = {json.loads(l)["file"]: json.loads(l) for l in (a.compare / "preds.jsonl").read_text(encoding="utf-8").splitlines()}
-        point, lo, hi = bootstrap(rows, old)
-        lines.append(f"- vs `{a.compare.name}`: chars {point:+.2f} pts (95% CI by document {lo:+.2f} .. {hi:+.2f})")
+        lines.append("")
+        for g, rs in (("all", rows), ("printed", groups.get("printed"))):
+            if rs and (g == "all" or len(rs) < len(rows)):
+                point, lo, hi = bootstrap(rs, old)
+                lines.append(f"- vs `{a.compare.name}`, {g}: chars {point:+.2f} pts "
+                             f"(95% CI by document {lo:+.2f} .. {hi:+.2f})")
     (out / "report.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
     print("\n".join(lines))
 

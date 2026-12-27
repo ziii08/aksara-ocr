@@ -1,0 +1,9 @@
+{
+  "note": "Kind of document for each NusaAksara document id (<Script>_<id>_<line>.png), judged by eye from one line per document on 2026-12-27. Approximate; used only to report printed and handwritten text separately. Ids not listed are 'print' (standard printed typeface). print_bold = heavy old printing types; chart = tables of single letters or symbols.",
+  "jawa": {
+    "handwritten": [1, 6, 8, 14, 29, 32, 43, 47, 52, 60, 62, 65, 71, 81, 86, 87, 90, 92],
+    "print_bold": [3, 7, 9, 15, 16, 21, 22, 23, 28, 33, 34, 35, 42, 44, 45, 46, 61, 69, 70, 77, 78, 85],
+    "chart": [88, 89]
+  },
+  "sunda": {}
+}
