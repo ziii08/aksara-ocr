@@ -138,9 +138,9 @@ header { display: flex; justify-content: space-between; align-items: center; gap
 header button { width: auto; min-height: 44px; padding: 0 14px; }
 progress { width: 100%; height: 6px; accent-color: var(--accent); }
 .scan { background: #fff; border: 1px solid var(--line); border-radius: 10px; overflow-x: auto; margin: 10px 0; }
-.scan div { position: relative; padding-top: 12px; min-width: 100%; width: max-content; }
+.scan div { position: relative; padding: 6px 0; width: max-content; margin: 0 auto; }
 .scan img { display: block; height: 130px; }
-.scan i { position: absolute; top: 3px; height: 5px; min-width: 6px; background: var(--accent); border-radius: 3px; }
+.scan i { position: absolute; top: 2px; bottom: 2px; border: 3px solid var(--accent); border-radius: 8px; background: #c628281a; }
 button { font: inherit; color: inherit; background: transparent; border: 1px solid var(--line); border-radius: 10px;
          width: 100%; min-height: 48px; margin: 0; cursor: pointer; }
 button:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
@@ -181,10 +181,10 @@ function show() {
   }
   const c = cards[at], scan = el("div", "scan"), inner = el("div"), img = el("img"), mark = el("i");
   img.src = c.image; img.alt = "Potongan hasil scan";
-  mark.style.left = `${100 * c.mark[0]}%`;
-  mark.style.width = `${100 * Math.max(0, c.mark[1] - c.mark[0])}%`;
+  mark.style.left = `calc(${100 * c.mark[0]}% - 10px)`;  // a little room: letter positions are approximate
+  mark.style.width = `calc(${100 * Math.max(0, c.mark[1] - c.mark[0])}% + 20px)`;
   inner.append(img, mark); scan.append(inner);
-  main.append(el("p", "", "Lihat bagian di bawah garis merah. Tulisan mana yang bentuknya sama?"), scan);
+  main.append(el("p", "", "Lihat huruf di dalam kotak merah pada gambar. Pilihan mana yang huruf merahnya berbentuk sama?"), scan);
   img.onload = () => { scan.scrollLeft = inner.offsetWidth * (c.mark[0] + c.mark[1]) / 2 - scan.clientWidth / 2; };
   c.options.forEach((text, n) => {
     const b = el("button", "option"), key = "ABCDEF"[n];
