@@ -40,6 +40,7 @@ export REALISTIC_RATIO="${REALISTIC_RATIO:-0.8}"               # rendered on a p
 export WIKISOURCE_RATIO="${WIKISOURCE_RATIO:-0.8}"             # share of corpus lines from Wikisource
 export OLD_PRINT_RATIO="${OLD_PRINT_RATIO:-0.35}"              # halftone paper / slanted old type
 export REAL_REPEAT="${REAL_REPEAT:-2}"                         # copies of each scanned line (data/<script>/real_lines)
+export REAL_BOOK_CAP="${REAL_BOOK_CAP:-2400}"                 # lines per book before its copies are scaled down
 export MINIMAL_PAIR_RATIO="${MINIMAL_PAIR_RATIO:-0.1}"         # letters swapped for their usual misreading
 
 echo "== $SCRIPT: $TRAIN_SAMPLES train / $VAL_SAMPLES val samples, $EPOCHS epochs, lr $LR, seed $SEED"
