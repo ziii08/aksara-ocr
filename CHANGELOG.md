@@ -6,6 +6,10 @@ versions follow [Semantic Versioning](https://semver.org/) for the code and the 
 
 ## [Unreleased]
 
+## [2.10.0] - 2026-12-28
+
+The models are those of 2.9.0.
+
 ### Added
 - The page is found first: a sheet of paper or a screen in a darker photo is located by its four corners and laid flat,
   which removes tilt, perspective and the table around it in one step. It may fill as little as 2% of the photo (before:

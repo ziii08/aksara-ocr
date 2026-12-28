@@ -6,7 +6,7 @@ authors:
   - name: "The Aksara OCR authors"
 repository-code: "https://github.com/ziii08/aksara-ocr"
 license: Apache-2.0
-version: 2.9.1
+version: 2.10.0
 date-released: 2026-12-28
 keywords:
   - OCR
