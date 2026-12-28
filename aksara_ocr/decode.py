@@ -35,17 +35,42 @@ def greedy(probs: np.ndarray, blank: int, n_labels: int) -> list[tuple[int, int]
     return out
 
 
+def align(probs: np.ndarray, blank: int, labels: tuple[int, ...]) -> list[int]:
+    """The step where each label is clearest, on the most probable path that spells `labels` (Viterbi)."""
+    states = [blank]
+    for k in labels:
+        states += [k, blank]
+    logp = np.log(np.maximum(probs, 1e-12))[:, states]
+    T, n = logp.shape
+    idx = np.arange(n)
+    # a label may follow the one before it directly, unless they are the same
+    skip = np.array([i >= 2 and i % 2 == 1 and states[i] != states[i - 2] for i in range(n)])
+    score = np.full(n, NEG)
+    score[:2] = logp[0, :2]
+    came = np.zeros((T, n), int)
+    for t in range(1, T):
+        options = np.stack([score, np.r_[NEG, score[:-1]], np.where(skip, np.r_[NEG, NEG, score[:-2]][:n], NEG)])
+        came[t] = options.argmax(axis=0)
+        score = options[came[t], idx] + logp[t]
+    at = n - 1 if n == 1 or score[-1] >= score[-2] else n - 2
+    best: dict[int, int] = {}
+    for t in range(T - 1, -1, -1):
+        if at % 2 and (at not in best or logp[t, at] >= logp[best[at], at]):
+            best[at] = t
+        at -= int(came[t, at])
+    return [best[i] for i in range(1, n, 2)]
+
+
 def constrained_beam(probs: np.ndarray, blank: int, accept: Callable[[tuple[int, ...]], bool],
                      beam: int = 12, topk: int = 6, min_prob: float = 1e-4) -> list[tuple[int, int]] | None:
     """Most probable labelling whose every prefix passes `accept` (CTC prefix beam search).
 
     accept(prefix) must be monotone: once a prefix is rejected, no continuation of it is valid.
-    Returns (label index, step of its first frame) or None when no valid labelling survived."""
+    Returns (label index, step where it is clearest) or None when no valid labelling survived."""
     T, _ = probs.shape
     logp = np.log(np.maximum(probs, 1e-12))
-    # prefix -> (log p ending in blank, log p ending in its last label), first step of each label
+    # prefix -> (log p ending in blank, log p ending in its last label)
     beams: dict[tuple[int, ...], list[float]] = {(): [0.0, NEG]}
-    steps: dict[tuple[int, ...], tuple[int, ...]] = {(): ()}
     ok_cache: dict[tuple[int, ...], bool] = {(): True}
 
     def ok(prefix):
@@ -72,11 +97,8 @@ def constrained_beam(probs: np.ndarray, blank: int, accept: Callable[[tuple[int,
                 p = pb + logp[t, k] if prefix and k == prefix[-1] else total + logp[t, k]
                 e2 = nxt[new]
                 e2[1] = _lse(e2[1], p)
-                if new not in steps:
-                    steps[new] = steps[prefix] + (t,)
         beams = dict(sorted(nxt.items(), key=lambda kv: -_lse(*kv[1]))[:beam])
     best = max(beams.items(), key=lambda kv: _lse(*kv[1]), default=None)
     if best is None:
         return None
-    prefix = best[0]
-    return list(zip(prefix, steps[prefix]))
+    return list(zip(best[0], align(probs, blank, best[0])))

@@ -44,3 +44,22 @@ def test_constrained_beam_keeps_valid_reading():
     fixed = decode.constrained_beam(probs, BLANK, lambda p: True)
     assert text(fixed) == "ꦲꦤꦕꦫ"
     assert [t for _, t in fixed] == [0, 2, 3, 5]
+
+
+def test_steps_of_a_corrected_reading_are_where_its_letters_are():
+    """The confidence of a line is read off at these steps; the first faint trace of a letter made it far too low."""
+    seq = [None, None, "ka", "ka", None, None, "wulu", "pangkon", None, "ka", None]
+    probs = frames(seq)
+    probs[0, V.label_to_idx["ka"]] = 0.01  # a trace of the first letter, long before it
+    path = decode.constrained_beam(probs, BLANK, lambda pre: orthography.is_valid(
+        "jawa", "".join(V.label_to_char[V.labels[k]] for k in pre)))
+    assert text(path) in ("ꦏꦶꦏ", "ꦏ꧀ꦏ")
+    assert all(probs[t, i] > 0.8 for i, t in path)
+    steps = [t for _, t in path]
+    assert steps == sorted(set(steps))
+
+
+def test_align_needs_a_blank_between_equal_labels():
+    ka = V.label_to_idx["ka"]
+    assert decode.align(frames(["ka", "ka", None, "ka"]), BLANK, (ka, ka)) in ([0, 3], [1, 3])
+    assert decode.align(frames([None, None]), BLANK, ()) == []
