@@ -754,11 +754,15 @@ def lay_flat(gray: np.ndarray, corners: np.ndarray) -> tuple[np.ndarray, np.ndar
     w, h = max(side[0], side[2]), max(side[1], side[3])
     k = min(1.0, MAX_SIDE / max(w, h))
     w, h = max(2, int(w * k)), max(2, int(h * k))
-    flat = np.array([[0, 0], [w, 0], [w, h], [0, h]], np.float32)
-    m = cv2.getPerspectiveTransform(corners.astype(np.float32), flat)
+    level = np.array([[0, 0], [w, 0], [w, h], [0, h]], np.float32)
+    m = cv2.getPerspectiveTransform(corners.astype(np.float32), level)
     if k < 0.7:  # no moire from skipping pixels
         gray = cv2.GaussianBlur(gray, (0, 0), 0.4 / k)
-    return cv2.warpPerspective(gray, m, (w, h), flags=cv2.INTER_CUBIC, borderMode=cv2.BORDER_REPLICATE), np.linalg.inv(m)
+    flat = cv2.warpPerspective(gray, m, (w, h), flags=cv2.INTER_CUBIC, borderMode=cv2.BORDER_REPLICATE)
+    r = max(2, max(w, h) // 400)
+    if min(w, h) > 4 * r:  # the outermost pixels are half table: taken for ink, they widened the line up to the edge
+        flat = cv2.copyMakeBorder(flat[r:h - r, r:w - r], r, r, r, r, cv2.BORDER_REPLICATE)
+    return flat, np.linalg.inv(m)
 
 
 def focus_content(gray: np.ndarray) -> tuple[np.ndarray, int, int]:

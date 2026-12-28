@@ -76,3 +76,11 @@ def test_text_outside_the_page():
         for x in range(100, 1100, 40):
             cv2.rectangle(img, (x, 1000 + 80 * i), (x + 20, 1030 + 80 * i), 230, 5)
     assert pipeline.text_outside(img, corners)
+
+
+def test_rim_of_a_flat_page_is_paper():
+    """Half of the outermost pixels came from the table; as ink they made the box of a line start there."""
+    corners = np.float32([[330, 270], [1120, 435], [975, 1090], [165, 890]])
+    flat, _ = pipeline.lay_flat(cv2.GaussianBlur(photo(corners), (0, 0), 0.8), corners)
+    rim = np.concatenate([flat[:, 0], flat[:, -1], flat[0], flat[-1]])
+    assert rim.min() > 160
