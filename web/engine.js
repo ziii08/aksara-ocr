@@ -46,6 +46,7 @@
       : status.stage ? tr("firstVisit", { stage: tr(status.stage), mb: window.DOWNLOAD_MB }) : tr("ready");
   }
   document.addEventListener("DOMContentLoaded", show);
+  window.addEventListener("languagechange", show);  // the ID / EN button
   const real = window.fetch.bind(window);
   window.fetch = (url, options) => typeof url === "string" && url.startsWith("/api/")
     ? new Promise((done) => {
