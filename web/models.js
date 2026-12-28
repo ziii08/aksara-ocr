@@ -11,16 +11,13 @@ const jobs = {
   async load({ script, model }) {
     nets[script] = await (await runtime).loadAndCompile(model, { accelerator: "wasm" });
   },
-  async run({ script, xs }) {
-    const { Tensor } = await runtime, ys = [];
-    for (const data of xs) {
-      const x = new Tensor(data, [1, 64, 512, 1]);
-      const [y] = await nets[script].run(x);
-      ys.push(y.toTypedArray().slice());
-      x.delete();
-      y.delete();
-    }
-    return ys;
+  async run({ script, x }) {
+    const { Tensor } = await runtime, input = new Tensor(x, [1, 64, 512, 1]);
+    const [y] = await nets[script].run(input);
+    const result = y.toTypedArray().slice();
+    input.delete();
+    y.delete();
+    return result;
   },
 };
 let queue = Promise.resolve();

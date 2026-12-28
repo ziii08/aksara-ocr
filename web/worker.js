@@ -9,18 +9,53 @@ const bytes = async (url) => {
   return new Uint8Array(await r.arrayBuffer());
 };
 
-const models = new Worker("models.js"), waiting = new Map();
-let calls = 0;
-models.onmessage = ({ data }) => {
-  const [done, fail] = waiting.get(data.id);
-  waiting.delete(data.id);
-  if (data.error) fail(new Error(data.error)); else done(data.result);
-};
-models.onerror = (e) => { for (const [, fail] of waiting.values()) fail(new Error(e.message || "models.js")); };
-const ask = (job, data) => new Promise((done, fail) => {
-  waiting.set(++calls, [done, fail]);
-  models.postMessage({ id: calls, job, ...data });
-});
+// One worker runs the models from the start; more join once they are ready, so that several lines are read at the
+// same time. (Threads inside one worker would need special headers from the host.)
+class Runner {
+  constructor() {
+    this.waiting = new Map();
+    this.calls = 0;
+    this.worker = new Worker("models.js");
+    this.worker.onmessage = ({ data }) => {
+      const [done, fail] = this.waiting.get(data.id);
+      this.waiting.delete(data.id);
+      if (data.error) fail(new Error(data.error)); else done(data.result);
+    };
+    this.worker.onerror = (e) => { for (const [, fail] of this.waiting.values()) fail(new Error(e.message || "models.js")); };
+  }
+  ask(job, data) {
+    return new Promise((done, fail) => {
+      this.waiting.set(++this.calls, [done, fail]);
+      this.worker.postMessage({ id: this.calls, job, ...data });
+    });
+  }
+}
+const runners = [new Runner()], loaded = [];
+
+async function addRunners() {
+  const most = navigator.deviceMemory && navigator.deviceMemory < 4 ? 1 : Math.min(4, Math.floor((navigator.hardwareConcurrency || 2) / 2));
+  while (runners.length < most) {
+    const extra = new Runner();
+    try {
+      for (const model of loaded) await extra.ask("load", model);
+    } catch (e) {  // not enough memory, say: the ones there are will do
+      extra.worker.terminate();
+      return;
+    }
+    runners.push(extra);
+  }
+}
+
+// Each runner takes the next line as soon as it is free.
+async function runAll(jobs, give) {
+  let next = 0;
+  await Promise.all(runners.slice(0, jobs.length).map(async (runner) => {
+    while (next < jobs.length) {
+      const k = next++, { script, x } = jobs[k];
+      give(k, await runner.ask("run", { script, x }));
+    }
+  }));
+}
 
 async function init() {
   say("Menyiapkan Python…");
@@ -36,11 +71,15 @@ async function init() {
     const data = await bytes(`model/${name}`);
     py.FS.writeFile(`${dir}/${name}`, data);
     const script = name.match(/^aksara_(\w+)_ocr\.tflite$/);
-    if (script) await ask("load", { script: script[1], model: data });
+    if (script) {
+      loaded.push({ script: script[1], model: data });
+      await runners[0].ask("load", loaded.at(-1));
+    }
   }
   py.runPython("import os, sys; os.chdir('/app'); sys.path.insert(0, '/app')");
   const engine = py.pyimport("engine");
   say("");
+  addRunners();
   return engine;
 }
 
@@ -49,17 +88,14 @@ async function ocr(engine, request) {
   for (let round = 1; round <= 12; round++) {
     const answer = engine.step();
     if (answer !== undefined && answer !== null) return answer;
-    const wanted = engine.wanted(), groups = {};
+    const wanted = engine.wanted(), jobs = [];
     for (let i = 0; i < wanted.length; i++) {
       const item = wanted.get(i), array = item.get(1), view = array.getBuffer("f32");
-      const group = groups[item.get(0)] ||= { at: [], xs: [] };
-      group.at.push(i);
-      group.xs.push(view.data.slice());
+      jobs.push({ script: item.get(0), x: view.data.slice() });
       view.release(); array.destroy(); item.destroy();
     }
     wanted.destroy();
-    for (const [script, { at, xs }] of Object.entries(groups))
-      (await ask("run", { script, xs })).forEach((y, k) => engine.give(at[k], y));
+    await runAll(jobs, (k, y) => engine.give(k, y));
   }
   throw new Error("OCR tidak selesai");
 }

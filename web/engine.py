@@ -67,9 +67,21 @@ from aksara_ocr import pipeline  # noqa: E402
 steady: dict[tuple, object] = {}  # what does not depend on readings: done in the first run only
 
 
+prints: dict[tuple, tuple[str, np.ndarray]] = {}
+
+
+def fingerprint(a: np.ndarray) -> str:
+    """Hash of an image. The same piece of memory is hashed once: the pipeline never changes an image it was given,
+    and keeping the array here keeps its memory from being used again."""
+    where = (a.__array_interface__["data"][0], a.shape, a.strides, a.dtype.str)
+    if where not in prints:
+        prints[where] = (hashlib.sha1(np.ascontiguousarray(a)).hexdigest(), a)
+    return prints[where][0]
+
+
 def once(f):
     def g(*args):
-        key = (f.__name__, *(hashlib.sha1(a.tobytes()).hexdigest() if isinstance(a, np.ndarray) else a for a in args))
+        key = (f.__name__, *(fingerprint(a) if isinstance(a, np.ndarray) else a for a in args))
         if key not in steady:
             steady[key] = f(*args)
         return steady[key]
@@ -78,8 +90,10 @@ def once(f):
 
 server.decode_image = once(server.decode_image)
 pipeline.clean_page = once(pipeline.clean_page)
+pipeline.segmentation_mask = once(pipeline.segmentation_mask)
 pipeline.find_page = once(pipeline.find_page)
 pipeline.lay_flat = once(pipeline.lay_flat)
+pipeline.text_outside = once(pipeline.text_outside)
 pipeline.text_direction = once(pipeline.text_direction)
 pipeline.turn_to_text = once(pipeline.turn_to_text)
 
@@ -124,6 +138,7 @@ def start(request: str) -> None:
     _request = json.loads(request)
     known.clear()
     steady.clear()
+    prints.clear()
 
 
 def step() -> str | None:
