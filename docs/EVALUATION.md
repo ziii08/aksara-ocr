@@ -106,7 +106,31 @@ its four unseen fonts are one family). Restyling adds nothing, so it stays off. 
 back by the page pipeline, not by the model: with the two fixes for lost and split lines V2.5 itself goes from 84.67
 to 88.66 on them (another set of 80 images). The runs above were made before those fixes.
 
-## V2.8 Sunda (released)
+## V2.9 Sunda (released)
+
+Ja (ᮏ) has two printed shapes. In one the top bar runs to the left, like za (ᮐ), and no training font had it, so V2.8 read
+it as za. V2.9: V2.8 weights, 15 epochs at LR 2e-4 on 90,000 rendered lines, 30,680 of them in fonts with that shape
+(`tools/make_font_variants.py`); best checkpoint: epoch 9. Chars correct / images or lines exact, in percent:
+
+| | V2.8 | V2.9 | 95% interval of the gain in chars |
+|---|---:|---:|---:|
+| NusaAksara, 823 lines (report only) | 96.07 / 59.1 | 96.28 / 60.8 | +0.04..+0.43 |
+| second shape of ja, 221 images | 98.43 / 52.9 | 99.63 / 84.2 | +1.04..+1.39 |
+| - of these in fonts not trained on, 72 | 98.34 / 52.8 | 99.37 / 68.1 | +0.75..+1.34 |
+| stress test, all fonts, 306 images | 98.03 / 66.0 | 98.44 / 76.8 | +0.26..+0.55 |
+| - fonts without the second shape or conversion, 145 | 97.66 / 73.8 | 97.62 / 74.5 | -0.18..+0.09 |
+| - converted fonts, 50 | 98.54 / 70.0 | 98.77 / 74.0 | +0.00..+0.51 |
+| long lines cut in parts (`eval/space_bench.py`), exact of 80 | 43 | 56 | |
+
+Of the 161 ja in the 221 images V2.8 reads 10 as ja and V2.9 all 161. Stress test: `--mode auto
+--prep focus,frame,dots,light --varied`, `--per-font 2 --seed 229 --fonts variant_zja` (second shape) and `--per-font 1
+--seed 228` (all fonts); the NusaAksara interval resamples documents. The 306 images are not the 193 of the V2.8 table,
+because the test now includes the variant fonts.
+
+The set keeps the script filter of V2.8. One trained on the readings of V2.9 dropped slightly more Latin (98% against 97% of
+new rendered lines) but also a whole paragraph in the stress test (98.04% instead of 98.44%), so it was not used.
+
+## V2.8 Sunda
 
 V2.5 weights, 15 epochs at LR 2e-4 on 90,000 rendered lines, 19,304 of them in the converted fonts; the best checkpoint
 is about epoch 6. Chars correct / images or lines exact, in percent:

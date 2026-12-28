@@ -6,6 +6,14 @@ versions follow [Semantic Versioning](https://semver.org/) for the code and the 
 
 ## [Unreleased]
 
+## [2.9.0] - 2026-12-28
+
+### Models
+- New Sundanese model V2.9: it reads both printed shapes of ja (ᮏ). V2.8 took one of them for za (ᮐ) in 142 of 161 cases,
+  V2.9 in none. NusaAksara 96.07 / 59.1 -> 96.28% / 60.8%; fonts without that shape stay level (docs/EVALUATION.md).
+  The Javanese model is still that of V2.5, the script filter that of V2.8.
+- The V2.9 set is the default; `--set v2.8` and `--set v2.5` still work.
+
 ### Added
 - `web/`: Aksara Lens as a static page that runs in the visitor's browser (Pyodide + LiteRT.js); the image is not
   uploaded. Same readings as the desktop version on 15 of 15 test images.
@@ -13,7 +21,7 @@ versions follow [Semantic Versioning](https://semver.org/) for the code and the 
   user cache), `aksara-ocr --download` does only that. `tools/fetch_models.py` still fills `models/` in a checkout.
 - A release tagged `v*` is published to PyPI by `.github/workflows/publish.yml`.
 - `tools/make_font_variants.py`: copies of the Sundanese fonts with the second printed shape of ja, which V2.8 reads as
-  za in 142 of 161 cases. For the next training; the released models are unchanged.
+  za in 142 of 161 cases. V2.9 is trained with them.
 
 ### Changed
 - Page cleanup runs once instead of once per script, and the lighting of big photos is estimated on a reduced copy:
@@ -130,6 +138,7 @@ The V2.5 model weights are published with this release under Apache-2.0.
 
 \* with the V2.4 page pipeline.
 
-[Unreleased]: https://github.com/ziii08/aksara-ocr/compare/v2.8.0...HEAD
+[Unreleased]: https://github.com/ziii08/aksara-ocr/compare/v2.9.0...HEAD
+[2.9.0]: https://github.com/ziii08/aksara-ocr/compare/v2.8.0...v2.9.0
 [2.8.0]: https://github.com/ziii08/aksara-ocr/compare/v2.5.0...v2.8.0
 [2.5.0]: https://github.com/ziii08/aksara-ocr/releases/tag/v2.5.0

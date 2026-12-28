@@ -10,26 +10,26 @@ layar atau hasil scan, dan dapatkan teks Unicode yang bisa disalin, dari satu ka
 |---|---:|---:|
 | Jawa, cetakan, 315 baris | **93,8%** | 29,2% |
 | Jawa, tulisan tangan, 470 baris | 88,8% | 20,4% |
-| Sunda, cetakan, 823 baris | **96,1%** | 59,1% |
+| Sunda, cetakan, 823 baris | **96,3%** | 60,8% |
 
 Model dilatih untuk teks cetakan; tulisan tangan tetap dibaca tapi belum jadi sasaran. Semua 809
 baris Jawa: 91,0% / 24,7%. Label Sunda sering tidak menulis tanda baca yang tercetak; hurufnya saja
-97,5% benar. Pada 570 baris scan buku Jawa lain yang labelnya sudah dicek (data dev): 98,8% / 70,5%.
+97,7% benar. Pada 570 baris scan buku Jawa lain yang labelnya sudah dicek (data dev): 98,8% / 70,5%.
 
 ## Mulai cepat
 
 ```bash
-pip install "git+https://github.com/ziii08/aksara-ocr"
+pip install aksara-ocr
 aksara-ocr foto.jpg              # cetak teksnya; --script jawa|sunda, --json untuk kotak per baris
 ```
 
-Saat pertama dijalankan, model V2.8 (11 MB) diunduh ke folder cache. Untuk aplikasi web, training, dan evaluasi,
+Saat pertama dijalankan, model V2.9 (11 MB) diunduh ke folder cache. Untuk aplikasi web, training, dan evaluasi,
 ambil repo-nya:
 
 ```bash
 git clone https://github.com/ziii08/aksara-ocr.git && cd aksara-ocr
 pip install -e .
-python tools/fetch_models.py     # model -> models/v2.8/
+python tools/fetch_models.py     # model -> models/v2.9/
 python lens/server.py            # Aksara Lens di http://127.0.0.1:8765 (--tailscale untuk dibuka dari HP)
 ```
 

@@ -10,11 +10,11 @@ a screenshot or a scan, get Unicode text you can copy, from a single word to a p
 |---|---:|---:|
 | Javanese, printed, 315 lines | **93.8%** | 29.2% |
 | Javanese, handwritten, 470 lines | 88.8% | 20.4% |
-| Sundanese, printed, 823 lines | **96.1%** | 59.1% |
+| Sundanese, printed, 823 lines | **96.3%** | 60.8% |
 
 The models are trained for printed text; handwriting is read but not targeted yet. All 809 Javanese
 lines: 91.0% / 24.7%. Sundanese labels often leave out printed punctuation; the letters alone are
-97.5% correct. On 570 checked lines of other scanned Javanese books (development set): 98.8% / 70.5%.
+97.7% correct. On 570 checked lines of other scanned Javanese books (development set): 98.8% / 70.5%.
 
 General-purpose models do far worse on these scripts: in the NusaAksara paper GPT-4o, Gemini 1.5
 Flash and PP-OCRv3 have character error rates above 100%.
@@ -22,19 +22,19 @@ Flash and PP-OCRv3 have character error rates above 100%.
 ## Quick start
 
 ```bash
-pip install "git+https://github.com/ziii08/aksara-ocr"   # numpy, opencv-python-headless, ai-edge-litert
+pip install aksara-ocr   # numpy, opencv-python-headless, ai-edge-litert
 aksara-ocr photo.jpg             # prints the text; --script jawa|sunda, --json for boxes
 ```
 
 **In the browser**: [web/](https://github.com/ziii08/aksara-ocr/blob/main/web/README.md) builds Aksara Lens as a static page that needs no server.
 
-The first run downloads the V2.8 models (11 MB, checksums verified) to your user cache; `aksara-ocr --download`
+The first run downloads the V2.9 models (11 MB, checksums verified) to your user cache; `aksara-ocr --download`
 does only that. The web app, training and evaluation need the repository:
 
 ```bash
 git clone https://github.com/ziii08/aksara-ocr.git && cd aksara-ocr
 pip install -e .
-python tools/fetch_models.py     # models -> models/v2.8/
+python tools/fetch_models.py     # models -> models/v2.9/
 python lens/server.py            # Aksara Lens web app on http://127.0.0.1:8765
 ```
 

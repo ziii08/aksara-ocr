@@ -41,9 +41,9 @@ with `python tools/lint_labels.py --dataset data/dataset/jawa --script jawa`.
 ## 2. Train
 
 ```bash
-python tools/fetch_models.py --checkpoints        # released Keras weights -> checkpoints/v2.8/{jawa,sunda}.weights.h5
+python tools/fetch_models.py --checkpoints        # released Keras weights -> checkpoints/v2.9/{jawa,sunda}.weights.h5
 python training/train.py --script jawa --epochs 15 --lr 2e-4 \
-    --initial-weights checkpoints/v2.8/jawa.weights.h5                    # warm start (optional)
+    --initial-weights checkpoints/v2.9/jawa.weights.h5                    # warm start (optional)
 ```
 
 - Online augmentation every epoch, Adam with EMA weights, warm-up then cosine decay.

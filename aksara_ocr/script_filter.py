@@ -3,7 +3,7 @@ captions) that the aksara model "reads" anyway. A small logistic model on what t
 saw decides per line; trained by tools/train_script_filter.py for one model set.
 
 The weights depend on the recognizer they were trained with: a model set folder can carry its
-own script_filter.json (V2.8 does); otherwise the packaged one, trained for V2.5, is used."""
+own script_filter.json (V2.8 and V2.9 do); otherwise the packaged one, trained for V2.5, is used."""
 from __future__ import annotations
 
 import json

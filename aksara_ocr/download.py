@@ -21,13 +21,29 @@ from pathlib import Path
 from .models import data_home, model_sets
 
 REPO = "ziii08/aksara-ocr"
-DEFAULT = "v2.8"
+DEFAULT = "v2.9"
 ATTEMPTS, PAUSE = 5, 2  # tries per file, seconds before the next one (times the try number)
 RELEASES = {
-    # V2.8 trained only Sunda; its Javanese model is the one of V2.5
+    # V2.8 and V2.9 trained only Sunda; their Javanese model is the one of V2.5
+    "v2.9": {
+        "tag": "v2.9.0",
+        "info": {"label": "V2.9", "default": True, "order": -1},
+        "files": {
+            "aksara_jawa_ocr.tflite": "1f3fd23ec651cfb2baa3c63bcc26e04cd3c6a7ded500eb495759b475d1a00466",
+            "aksara_sunda_ocr.tflite": "969e3a72b355193e57b636e2cf1a464cf117f4bffffb115ea4fbe54aa26807f7",
+            "labels_jawa.json": "22e86d1f11d58ada9ca001e132fbeff34b473b07bf86bde838cec00795501844",
+            "labels_sunda.json": "262046a4e7c61727ace2ce7ac6252923e3f76018a7da33f5e82bfecceef52f98",
+            "script_filter.json": "ebd5a27b7caef9f273bc931f4b761fcafbd60b0eea9f570e9e91936c5b4c946c",
+        },
+        # Keras weights of the same models, to warm-start training (INITIAL_WEIGHTS); release name -> local name
+        "checkpoints": {
+            "aksara_jawa_crnn_v2.5.weights.h5": ("jawa.weights.h5", "43141df1843576e0a56bef4c1c2d51d638d6aefa12d3a2447c2059ab4f53541d"),
+            "aksara_sunda_crnn_v2.9.weights.h5": ("sunda.weights.h5", "09da56a4a7f10bb47b268547080822464039891f16acbc2675913bdb35aeedaf"),
+        },
+    },
     "v2.8": {
         "tag": "v2.8.0",
-        "info": {"label": "V2.8", "default": True, "order": -1},
+        "info": {"label": "V2.8", "order": 0},
         "files": {
             "aksara_jawa_ocr.tflite": "1f3fd23ec651cfb2baa3c63bcc26e04cd3c6a7ded500eb495759b475d1a00466",
             "aksara_sunda_ocr.tflite": "5c9844e7ee5c0040f9806e0834d9efa8465f7af47664c75ae44bceb1b822a348",
