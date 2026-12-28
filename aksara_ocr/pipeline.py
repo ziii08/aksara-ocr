@@ -23,7 +23,7 @@ JUNK_CONF = 0.45         # auto mode: a line read this unsure next to good lines
 JUNK_HEIGHT = 0.7        # ... if it is also lower than this x the tallest good line
 LOW_CONF = 0.60          # characters below this are flagged in the UI
 SUNDA_SPACE_GAP = 0.35   # gap between chunks >= this * line height -> word space (Sunda only)
-# cleanup: "focus" (crop to bright panel), "frame" (edge bars), "dots" (halftone background, specks),
+# cleanup: "focus" (crop to bright panel), "frame" (edge bars, page borders), "dots" (halftone background, specks),
 # "light" (uneven lighting)
 DEFAULT_PREP = ("focus", "frame", "dots", "light")
 PER_LINE_SCRIPT = True  # script "auto": a line may go to the other model (mix_scripts)
@@ -501,6 +501,59 @@ def clear_frame(gray: np.ndarray) -> np.ndarray:
     return out
 
 
+def clear_ornaments(gray: np.ndarray) -> np.ndarray:
+    """Remove a printed page border: a narrow column of one small motif repeated down the whole
+    side of the image, apart from the text. Read as text it gives an extra letter at the start or
+    end of every line. A column of list numbers also repeats, but at the line pitch, more than
+    twice the letter height; the motifs follow each other at about the letter height or less."""
+    mask = _ink_mask(gray)
+    h, w = mask.shape
+    ink_cols = np.flatnonzero(mask.any(axis=0))
+    if h < 24 or ink_cols.size < 2:
+        return gray
+    out = None
+    for cols in (ink_cols, (w - 1 - ink_cols)[::-1]):  # from the left, from the right
+        side = mask if cols is ink_cols else mask[:, ::-1]
+        start = 0
+        for _ in range(3):  # specks may lie outside the border
+            end = start + 1
+            while end < cols.size and cols[end] - cols[end - 1] <= max(3, 0.4 * (cols[end - 1] - cols[start] + 1)):
+                end += 1
+            if end >= cols.size:
+                break
+            x0, x1 = int(cols[start]), int(cols[end - 1]) + 1
+            if side[:, x0:x1].any(axis=1).sum() < 0.3 * h:
+                start = end
+                continue
+            pitch, body = _motif_pitch(side[:, x0:x1]), body_height(side[:, x1:])
+            # a thin rule or a dark page edge is left alone: the models were trained with them
+            if pitch and pitch <= 1.3 * body and x1 - x0 >= 0.4 * body and side[:, x0:x1].mean() < 0.7:
+                out = gray.copy() if out is None else out
+                a, b = (x0, x1) if side is mask else (w - x1, w - x0)
+                out[:, a:b][mask[:, a:b] > 0] = 255 if bright_background(gray) else 0
+            break
+    return gray if out is None else out
+
+
+def _motif_pitch(col: np.ndarray) -> int:
+    """Distance between the repeated motifs of a border column, 0 if it is not one."""
+    h, w = col.shape
+    rows = np.flatnonzero(col.any(axis=1))
+    if rows.size == 0 or rows[-1] - rows[0] + 1 < 0.85 * h:
+        return 0
+    lo, hi = max(4, int(0.5 * w)), min(int(1.6 * w) + 1, h // 4)
+    img = col.astype(np.float32) - col.mean(axis=0)  # per column: a solid bar does not count as repeating
+    best, pitch = 0.0, 0
+    for p in range(lo, hi + 1):  # the picture itself has to repeat, not only its rows
+        a, b = img[:-p], img[p:]
+        r = float((a * b).sum() / (np.sqrt((a * a).sum() * (b * b).sum()) + 1e-6))
+        if r > best:
+            best, pitch = r, p
+    if best < 0.45 or np.diff(rows).max() > 0.6 * pitch:
+        return 0
+    return pitch
+
+
 def focus_content(gray: np.ndarray) -> tuple[np.ndarray, int, int]:
     """Photo of a screen / paper on a dark table: the image border is dark but the text sits
     on one big bright panel. Without this, polarity is guessed from the dark border (text
@@ -598,7 +651,7 @@ def prepare(gray: np.ndarray, prep: tuple[str, ...]) -> tuple[np.ndarray, int, i
         gray, fx, fy = focus_content(gray)
     # order matters: flattening first breaks a dark bar into pieces the frame rule misses
     if "frame" in prep:
-        gray = clear_frame(gray)
+        gray = clear_ornaments(clear_frame(gray))
     dotted = "dots" in prep and _dot_density(gray) >= DOT_LIMIT
     if dotted:
         gray = remove_dots(gray)
