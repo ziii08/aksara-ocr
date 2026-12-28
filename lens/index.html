@@ -33,6 +33,9 @@
   .btn.on { background: var(--accent-bg); border-color: var(--accent); color: var(--accent); }
   .btn:disabled { opacity: .5; cursor: default; }
   .spacer { flex: 1; }
+  #langBtn { order: 1; color: var(--muted); font-size: 12px; white-space: nowrap; }
+  #langBtn b { font-weight: 400; }
+  #langBtn b:first-child:lang(id), #langBtn b:last-child:lang(en) { color: var(--accent); font-weight: 600; }
   main { display: grid; grid-template-columns: 1fr 420px; min-height: 0; }
   @media (max-width: 900px) { main { grid-template-columns: 1fr; grid-template-rows: 55vh auto; } }
 
@@ -123,7 +126,8 @@
     .desktop { display: none !important; }
     .app { display: block; }
     header { position: sticky; top: 0; z-index: 5; flex-wrap: wrap; padding: 8px 10px; gap: 6px; }
-    header h1 { font-size: 17px; }
+    header h1 { font-size: 17px; margin-right: 0; }
+    #langBtn { order: 0; padding: 6px 7px; }
     .settings { display: none; width: 100%; grid-template-columns: 1fr 1fr; gap: 8px; padding: 8px 0 2px; }
     .settings.open { display: grid; }
     .settings .ctl { flex-direction: column; align-items: stretch; gap: 3px; min-width: 0; }
@@ -165,6 +169,7 @@ const TEXTS = {
   "newImageShort": { "id": "＋ Baru", "en": "＋ New" },
   "newImage": { "id": "Gambar baru", "en": "New image" },
   "settings": { "id": "Pengaturan", "en": "Settings" },
+  "langHelp": { "id": "Switch to English", "en": "Ganti ke bahasa Indonesia" },
   "script": { "id": "Aksara", "en": "Script" },
   "scriptAuto": { "id": "Otomatis", "en": "Automatic" },
   "jawa": { "id": "Jawa", "en": "Javanese" },
@@ -253,8 +258,10 @@ const TEXTS = {
   "ready": { "id": "Siap. Foto diproses di perangkat ini, tidak dikirim ke mana pun.", "en": "Ready. Photos are processed on this device and are not sent anywhere." },
   "ocrUnfinished": { "id": "OCR tidak selesai", "en": "OCR did not finish" }
 };
-// ?lang=en or ?lang=id wins, then the first of the browser's languages that the page has; Indonesian otherwise
-const LANG = [new URLSearchParams(location.search).get("lang"), ...(navigator.languages || [navigator.language])]
+// ?lang=en or ?lang=id wins, then what the ID / EN button was set to, then the first of the browser's languages that
+// the page has; Indonesian otherwise
+function savedLang() { try { return localStorage.getItem("lens.lang"); } catch { return null; } }  // storage can be blocked
+let LANG = [new URLSearchParams(location.search).get("lang"), savedLang(), ...(navigator.languages || [navigator.language])]
   .map((l) => String(l || "").toLowerCase().split("-")[0]).find((l) => l === "id" || l === "en") || "id";
 document.documentElement.lang = LANG;
 function tr(key, vars = {}) { return TEXTS[key][LANG].replace(/\{(\w+)\}/g, (_, k) => vars[k]); }
@@ -266,6 +273,7 @@ function tr(key, vars = {}) { return TEXTS[key][LANG].replace(/\{(\w+)\}/g, (_, 
     <h1>Aksara <span>Lens</span></h1>
     <span class="spacer mobile"></span>
     <button class="btn mobile" id="newBtnM" data-t-title="newImage" data-t="newImageShort"></button>
+    <button class="btn" id="langBtn" data-t-title="langHelp"><b>ID</b> / <b>EN</b></button>
     <button class="btn mobile" id="setBtn" data-t-title="settings">⚙</button>
     <div class="settings" id="settings">
     <label class="ctl"><span data-t="script"></span>
@@ -333,9 +341,23 @@ function tr(key, vars = {}) { return TEXTS[key][LANG].replace(/\{(\w+)\}/g, (_, 
 <div class="toast" id="toast"></div>
 <script>
 const $ = (id) => document.getElementById(id);
-const state = { dataUrl: null, natW: 0, natH: 0, crop: null, res: null, cropMode: false, sel: -1, req: 0, edited: null };
-for (const el of document.querySelectorAll("[data-t]")) el.innerHTML = tr(el.dataset.t);
-for (const el of document.querySelectorAll("[data-t-title]")) el.title = tr(el.dataset.tTitle);
+const state = { dataUrl: null, natW: 0, natH: 0, crop: null, res: null, cropMode: false, sel: -1, req: 0, edited: null, failed: null };
+function showTexts() {
+  for (const el of document.querySelectorAll("[data-t]")) el.innerHTML = tr(el.dataset.t);
+  for (const el of document.querySelectorAll("[data-t-title]")) el.title = tr(el.dataset.tTitle);
+}
+showTexts();
+// in place, so the image, the reading and what the user typed stay
+function setLang(lang) {
+  LANG = document.documentElement.lang = lang;
+  try { localStorage.setItem("lens.lang", lang); } catch { /* storage blocked: only for this visit */ }
+  const url = new URL(location.href);
+  if (url.searchParams.has("lang")) { url.searchParams.delete("lang"); history.replaceState(null, "", url); }  // it would win on reload
+  showTexts(); cropLabels();
+  if (state.failed !== null) showFailed(); else if (state.res) render();
+  selectionLabel();
+  window.dispatchEvent(new Event("languagechange"));  // web/engine.js shows its loading line again
+}
 
 function toast(msg) { const t = $("toast"); t.textContent = msg; t.classList.add("on"); setTimeout(() => t.classList.remove("on"), 1400); }
 function confClass(c) { return c >= 0.85 ? "good" : c >= 0.6 ? "warn" : "bad"; }
@@ -365,7 +387,7 @@ function setImage(file) {
   if (!file || !file.type.startsWith("image/")) return toast(tr("notImage"));
   const fr = new FileReader();
   fr.onload = () => {
-    state.dataUrl = fr.result; state.crop = null; state.res = null;
+    state.dataUrl = fr.result; state.crop = null; state.res = null; state.failed = null;
     const img = $("img");
     img.onload = () => { state.natW = img.naturalWidth; state.natH = img.naturalHeight;
       $("drop").style.display = "none"; $("wrap").style.display = "block"; runOcr(); };
@@ -397,11 +419,12 @@ async function runOcr() {
     if (req !== state.req) return;
     if (!r.ok) throw new Error(j.text ? tr(j.text) : j.error || r.statusText);  // text: a key of TEXTS (web/worker.js)
     if ($("dda").value === "modern") modernDda(j);
-    state.res = j; state.sel = -1; state.edited = null; render();
+    state.res = j; state.sel = -1; state.edited = null; state.failed = null; render();
   } catch (e) {
-    if (req === state.req) $("result").innerHTML = `<div class="err">${tr("failed", { error: esc(String(e.message || e)) })}</div>`;
+    if (req === state.req) { state.failed = String(e.message || e); showFailed(); }
   } finally { if (req === state.req) $("busy").classList.remove("on"); }
 }
+function showFailed() { $("result").innerHTML = `<div class="err">${tr("failed", { error: esc(state.failed) })}</div>`; }
 
 function render() {
   const res = state.res, ov = $("overlay"), img = $("img");
@@ -579,11 +602,12 @@ function selectedText() {
   }
   return out.join("\n");
 }
-document.addEventListener("selectionchange", () => {
+function selectionLabel() {
   const t = selectedText();
   $("copySelBtn").style.display = t ? "" : "none";
   $("copySelBtn").textContent = t ? tr("copyCount", { n: [...t.replace(/\s/g, "")].length }) : tr("copy");
-});
+}
+document.addEventListener("selectionchange", selectionLabel);
 function selectAllText() {
   const r = document.createRange(); r.selectNodeContents($("textlayer"));
   const s = window.getSelection(); s.removeAllRanges(); s.addRange(r);
@@ -653,9 +677,12 @@ function up() {
 }
 function setCropMode(on) { state.cropMode = on; $("cropBtn").classList.toggle("on", on); $("barCrop").classList.toggle("on", on);
   document.body.classList.toggle("crop-mode", on);
-  $("cropBtn").textContent = tr(on ? "dragOnImage" : state.crop ? "clearArea" : "selectArea");
-  $("barCropTxt").textContent = tr(on ? "barDrag" : state.crop ? "barClearArea" : "barArea");
+  cropLabels();
   if (on) toast(tr("dragToSelect")); }
+function cropLabels() {
+  $("cropBtn").textContent = tr(state.cropMode ? "dragOnImage" : state.crop ? "clearArea" : "selectArea");
+  $("barCropTxt").textContent = tr(state.cropMode ? "barDrag" : state.crop ? "barClearArea" : "barArea");
+}
 
 $("wrap").addEventListener("mousedown", down); window.addEventListener("mousemove", move); window.addEventListener("mouseup", up);
 $("wrap").addEventListener("touchstart", down, { passive: false }); window.addEventListener("touchmove", move, { passive: false }); window.addEventListener("touchend", up);
@@ -673,7 +700,8 @@ $("copySelBtn").onclick = (e) => { e.stopPropagation(); const t = selectedText()
 $("textlayer").addEventListener("mousedown", (e) => e.stopPropagation());
 $("textlayer").addEventListener("touchstart", (e) => e.stopPropagation(), { passive: true });
 $("debugBtn").onclick = () => { document.body.classList.toggle("debug"); $("debugBtn").classList.toggle("on"); runOcr(); };
-$("newBtn").onclick = () => { state.dataUrl = null; state.res = null; state.crop = null; $("wrap").style.display = "none"; $("drop").style.display = "block"; $("result").innerHTML = ""; $("meta").textContent = ""; };
+$("langBtn").onclick = () => setLang(LANG === "id" ? "en" : "id");
+$("newBtn").onclick = () => { state.dataUrl = null; state.res = null; state.failed = null; state.crop = null; $("wrap").style.display = "none"; $("drop").style.display = "block"; $("result").innerHTML = ""; $("meta").textContent = ""; };
 $("copyBtn").onclick = $("barCopy").onclick = () => copy(($("fulltext") || {}).innerText || "");
 $("barCam").onclick = () => $("camIn").click();
 $("barFile").onclick = () => $("fileIn").click();

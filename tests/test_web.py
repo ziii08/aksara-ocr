@@ -52,6 +52,8 @@ def test_page_has_its_hooks():
     html = build.page()
     assert html.index("engine.js") < html.index("loadModels()")  # /api/ is answered before the page asks
     assert html.count('id="loading"') == 1
+    assert 'id="langBtn"' in html and "languagechange" in html
+    assert "languagechange" in (ROOT / "web" / "engine.js").read_text(encoding="utf-8")  # the loading line follows the button
     for el in ("modelSet", "compareSet", "mode", "prep", "debugBtn"):
         assert f'id="{el}"' in html and f"#{el}" in build.HIDE
 
