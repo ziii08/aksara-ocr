@@ -6,6 +6,35 @@ a screenshot or a scan, get Unicode text you can copy, from a single word to a p
 [Bahasa Indonesia](https://github.com/ziii08/aksara-ocr/blob/main/README.id.md) · [Model card](https://github.com/ziii08/aksara-ocr/blob/main/docs/MODEL_CARD.md) · [Training](https://github.com/ziii08/aksara-ocr/blob/main/docs/TRAINING.md) ·
 [Evaluation](https://github.com/ziii08/aksara-ocr/blob/main/docs/EVALUATION.md) · [Writing rules](https://github.com/ziii08/aksara-ocr/blob/main/docs/ORTHOGRAPHY.md) · [Contributing](https://github.com/ziii08/aksara-ocr/blob/main/CONTRIBUTING.md)
 
+**Try it in the browser**: https://huggingface.co/spaces/ziii08/aksara-ocr. Nothing to install; it runs on your device
+and the image is not uploaded ([how it is built](https://github.com/ziii08/aksara-ocr/blob/main/web/README.md)).
+
+## Examples
+
+**A Javanese book page**, public domain, from a book the model was not trained on. Two of three lines are read exactly;
+in the third the faint first letter (ꦱ) is missed.
+
+![Three lines of a scanned Javanese book, and the same lines highlighted](https://raw.githubusercontent.com/ziii08/aksara-ocr/main/docs/images/jawa-book.jpg)
+
+```
+꧋ꦱꦤꦗꦤ꧀ꦗꦸꦫꦁꦔꦺꦗꦼꦫꦺꦴꦭꦤ꧀ꦚꦩꦂꦫꦶꦧꦔꦼꦠ꧀ꦲꦺꦮꦢꦺꦤꦺꦲꦺꦴꦫꦢꦶꦥꦶꦏꦶꦂ꧉
+ꦱꦪꦃꦲꦺꦴꦫꦏꦲꦺꦠꦸꦁ꧉ꦱꦶꦁꦢꦶꦥꦤ꧀ꦢꦼꦁꦩꦸꦁꦕꦼꦩ꧀ꦥꦺꦤꦺ꧈ꦏꦁꦩꦲꦸꦤꦺꦏꦠꦿꦶꦮꦭ꧀
+ꦲꦶꦏꦶꦏꦼꦠꦼꦩꦸꦩꦤꦺꦃ꧉
+```
+
+**A tilted page in Sundanese** (made-up photo). All four lines are read exactly.
+
+![A sheet of Sundanese text lying askew on a table, and its lines highlighted](https://raw.githubusercontent.com/ziii08/aksara-ocr/main/docs/images/sunda-photo.jpg)
+
+```
+ᮝᮤᮜᮥᮏᮨᮀ ᮞᮥᮙ᮪ᮕᮤᮀ
+ᮠᮚᮥ ᮅᮛᮀ ᮓᮤᮃᮏᮁ ᮙᮎ
+ᮃᮊ᮪ᮞᮛ ᮞᮥᮔ᮪ᮓ
+ᮒᮤ ᮃᮚᮩᮔ
+```
+
+## Accuracy
+
 | NusaAksara (real documents) | characters correct | lines exactly right |
 |---|---:|---:|
 | Javanese, printed, 315 lines | **93.8%** | 29.2% |
@@ -25,9 +54,6 @@ Flash and PP-OCRv3 have character error rates above 100%.
 pip install aksara-ocr   # numpy, opencv-python-headless, ai-edge-litert
 aksara-ocr photo.jpg             # prints the text; --script jawa|sunda, --json for boxes
 ```
-
-**Try it in the browser**: https://huggingface.co/spaces/ziii08/aksara-ocr. It runs on your device; the image is not uploaded
-([how it is built](https://github.com/ziii08/aksara-ocr/blob/main/web/README.md)).
 
 The first run downloads the V2.9 models (11 MB, checksums verified) to your user cache; `aksara-ocr --download`
 does only that. The web app, training and evaluation need the repository:

@@ -6,6 +6,35 @@ layar atau hasil scan, dan dapatkan teks Unicode yang bisa disalin, dari satu ka
 [English](README.md) · [Model card](docs/MODEL_CARD.md) · [Training](docs/TRAINING.md) ·
 [Evaluasi](docs/EVALUATION.md) · [Aturan penulisan](docs/ORTHOGRAPHY.md) · [Kontribusi](CONTRIBUTING.md)
 
+**Coba langsung di browser**: https://huggingface.co/spaces/ziii08/aksara-ocr. Tidak perlu memasang apa pun; berjalan
+di perangkatmu sendiri dan gambarnya tidak diunggah.
+
+## Contoh
+
+**Halaman buku Jawa**, domain publik, dari buku yang tidak dipakai melatih model. Dua dari tiga baris terbaca persis;
+di baris ketiga huruf pertamanya yang pudar (ꦱ) terlewat.
+
+![Tiga baris buku Jawa hasil scan, dan baris yang sama disorot](docs/images/jawa-book.jpg)
+
+```
+꧋ꦱꦤꦗꦤ꧀ꦗꦸꦫꦁꦔꦺꦗꦼꦫꦺꦴꦭꦤ꧀ꦚꦩꦂꦫꦶꦧꦔꦼꦠ꧀ꦲꦺꦮꦢꦺꦤꦺꦲꦺꦴꦫꦢꦶꦥꦶꦏꦶꦂ꧉
+ꦱꦪꦃꦲꦺꦴꦫꦏꦲꦺꦠꦸꦁ꧉ꦱꦶꦁꦢꦶꦥꦤ꧀ꦢꦼꦁꦩꦸꦁꦕꦼꦩ꧀ꦥꦺꦤꦺ꧈ꦏꦁꦩꦲꦸꦤꦺꦏꦠꦿꦶꦮꦭ꧀
+ꦲꦶꦏꦶꦏꦼꦠꦼꦩꦸꦩꦤꦺꦃ꧉
+```
+
+**Halaman aksara Sunda yang miring** (foto buatan). Keempat barisnya terbaca persis.
+
+![Selembar teks Sunda miring di atas meja, dan barisnya disorot](docs/images/sunda-photo.jpg)
+
+```
+ᮝᮤᮜᮥᮏᮨᮀ ᮞᮥᮙ᮪ᮕᮤᮀ
+ᮠᮚᮥ ᮅᮛᮀ ᮓᮤᮃᮏᮁ ᮙᮎ
+ᮃᮊ᮪ᮞᮛ ᮞᮥᮔ᮪ᮓ
+ᮒᮤ ᮃᮚᮩᮔ
+```
+
+## Akurasi
+
 | NusaAksara (dokumen asli) | karakter benar | baris persis benar |
 |---|---:|---:|
 | Jawa, cetakan, 315 baris | **93,8%** | 29,2% |
@@ -22,9 +51,6 @@ baris Jawa: 91,0% / 24,7%. Label Sunda sering tidak menulis tanda baca yang terc
 pip install aksara-ocr
 aksara-ocr foto.jpg              # cetak teksnya; --script jawa|sunda, --json untuk kotak per baris
 ```
-
-**Coba langsung di browser**: https://huggingface.co/spaces/ziii08/aksara-ocr. Berjalan di perangkatmu sendiri, gambarnya
-tidak diunggah.
 
 Saat pertama dijalankan, model V2.9 (11 MB) diunduh ke folder cache. Untuk aplikasi web, training, dan evaluasi,
 ambil repo-nya:
