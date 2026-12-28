@@ -12,7 +12,7 @@ versions follow [Semantic Versioning](https://semver.org/) for the code and the 
   20%), and a drawn area may be larger than the page. 48 made-up photos of small pages: 56 -> 97% of the characters;
   finding the page takes about 0.02 s. Without a clear page the whole photo is read as before.
 - Text at any angle: a page that lies askew, sideways or upside down is turned before it is read, and Lens draws the
-  highlight along the text. 66 made-up photos of three Sundanese pages turned by 8 to 180 degrees: 8 -> 98% of the
+  highlight along the text. 66 made-up photos of three Sundanese pages turned by 8 to 180 degrees: 8 -> 99% of the
   characters. Level pages read exactly as before; turned ones take about twice as long. The result has a new field
   `turn` (degrees clockwise), and saved corrections keep it so that `tools/export_corrections.py` cuts level lines.
 
@@ -25,6 +25,10 @@ versions follow [Semantic Versioning](https://semver.org/) for the code and the 
 - A small pale line, such as a Latin caption, is no longer taken for the vowel marks of the line below it; in Lens the
   highlight of that line covered the caption as well.
 - Paper that is partly in the shade is no longer cut off at the edge of the shadow.
+- The highlight of a line on a page that was laid flat no longer starts at the edge of the paper (#30).
+- The confidence of a reading corrected by the writing rules was taken at the wrong place in the image and came out far
+  too low; the right reading of a turned page could then lose to a worse one.
+- `web/`: when a download fails, the page tries again up to three times instead of asking for a reload (#28).
 
 ### Changed
 - `web/`: finished lines are kept while the others are read.

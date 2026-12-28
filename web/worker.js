@@ -59,7 +59,7 @@ async function runAll(jobs, give) {
 
 async function init() {
   say("Menyiapkan Python…");
-  const manifest = await (await fetch("manifest.json")).json();
+  const manifest = JSON.parse(new TextDecoder().decode(await bytes("manifest.json")));
   const py = await loadPyodide();
   say("Menyiapkan OpenCV…");
   await py.loadPackage(["numpy", "opencv-python"]);
