@@ -13,6 +13,9 @@ versions follow [Semantic Versioning](https://semver.org/) for the code and the 
 - Marks above or below the letters that an empty row separates from them are no longer cut off or given to the next line.
   Other pages stay as they were: rendered pages Jawa 95.44 -> 95.63%, Sunda 99.20 -> 99.46%, NusaAksara within 0.02 points.
 
+### Changed
+- `web/`: finished lines are kept while the others are read; with that a phone photo takes 3 to 5 s in Chrome on a laptop.
+
 ## [2.9.1] - 2026-12-28
 
 ### Fixed

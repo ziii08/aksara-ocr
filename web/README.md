@@ -16,5 +16,5 @@ python -m http.server -d web/dist --bind 127.0.0.1 8790   # try it on http://127
 | `models.js` | [LiteRT.js](https://www.npmjs.com/package/@litertjs/core) runs the `.tflite` models |
 | `SPACE.md` | becomes `dist/README.md`: the settings of a static Hugging Face Space |
 
-A line takes about 0.1 s and a 12-megapixel photo 6 to 14 s on a laptop. The runtimes come from the jsDelivr CDN and the
+A line takes about 0.1 s and a 12-megapixel photo 3 to 5 s on a laptop, longer on a phone. The runtimes come from the jsDelivr CDN and the
 page fonts from Google Fonts, so those two see that somebody opened the page, but not the image.

@@ -18,6 +18,7 @@ import numpy as np
 HEIGHT, WIDTH, STEPS = 64, 512, 128
 known: dict[tuple[str, str], np.ndarray] = {}
 missing: dict[tuple[str, str], np.ndarray] = {}
+asked = 0  # how often a reading was not known yet
 
 
 class Interpreter:
@@ -46,6 +47,8 @@ class Interpreter:
         key = (self.script, hashlib.sha1(self.x.tobytes()).hexdigest())
         self.y = known.get(key)
         if self.y is None:
+            global asked
+            asked += 1
             missing[key] = self.x
             self.y = self.nothing
 
@@ -75,6 +78,23 @@ def once(f):
 
 server.decode_image = once(server.decode_image)
 pipeline.clean_page = once(pipeline.clean_page)
+
+
+def line_once(f):
+    """A line whose readings are all known is not decoded again in the next run: on a phone that is most of the time."""
+    def g(ocr, crop, want_debug):
+        key = (ocr.it.script, want_debug, crop.shape, hashlib.sha1(crop.tobytes()).hexdigest())
+        if key not in steady:
+            before = asked
+            result = f(ocr, crop, want_debug)
+            if asked > before:
+                return result
+            steady[key] = result
+        return dict(steady[key])  # the pipeline adds and removes keys
+    return g
+
+
+pipeline.recognize = line_once(pipeline.recognize)
 
 
 def start(request: str) -> None:
