@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "aksara-ocr"
-version = "2.9.0"
+version = "2.9.1"
 description = "Open-source OCR for Javanese (Hanacaraka) and Sundanese script: CRNN+CTC models, training pipeline and the Aksara Lens web app"
 readme = "README.md"
 license = "Apache-2.0"
@@ -15,7 +15,6 @@ classifiers = [
     "Programming Language :: Python :: 3",
     "Topic :: Scientific/Engineering :: Image Recognition",
     "Natural Language :: Javanese",
-    "Natural Language :: Sundanese",
 ]
 # Inference only: TFLite runtime, OpenCV, NumPy. Training needs the "train" extra.
 dependencies = [

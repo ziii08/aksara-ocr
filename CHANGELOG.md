@@ -6,6 +6,12 @@ versions follow [Semantic Versioning](https://semver.org/) for the code and the 
 
 ## [Unreleased]
 
+## [2.9.1] - 2026-12-28
+
+### Fixed
+- First version on PyPI (`pip install aksara-ocr`): PyPI refused 2.9.0 because it has no "Sundanese" language classifier.
+  The code and the models are those of 2.9.0.
+
 ## [2.9.0] - 2026-12-28
 
 ### Models
@@ -138,7 +144,8 @@ The V2.5 model weights are published with this release under Apache-2.0.
 
 \* with the V2.4 page pipeline.
 
-[Unreleased]: https://github.com/ziii08/aksara-ocr/compare/v2.9.0...HEAD
+[Unreleased]: https://github.com/ziii08/aksara-ocr/compare/v2.9.1...HEAD
+[2.9.1]: https://github.com/ziii08/aksara-ocr/compare/v2.9.0...v2.9.1
 [2.9.0]: https://github.com/ziii08/aksara-ocr/compare/v2.8.0...v2.9.0
 [2.8.0]: https://github.com/ziii08/aksara-ocr/compare/v2.5.0...v2.8.0
 [2.5.0]: https://github.com/ziii08/aksara-ocr/releases/tag/v2.5.0
