@@ -169,6 +169,26 @@ class OCR:
             text = text.rstrip(orthography.J_TALING + orthography.J_DIRGA_MURE)
         return orthography.is_valid(self.script, text)
 
+    def can_follow(self, labels: list[str]) -> bool:
+        """writable(labels, prefix=True) for labels of which all but the last are known to be writable: only
+        the end of the line is looked at, from a letter on that nothing before it can change."""
+        if self.script == "jawa":
+            # a taling is read before its letter and is not judged at the end of a line, so the letter before
+            # the last one is checked again, and the part starts at a letter with no taling waiting for it
+            start, letters = None, 0
+            for k in range(len(labels) - 1, -1, -1):
+                if labels[k] in orthography.JAWA_BASE:
+                    if start is not None:
+                        break
+                    letters += 1
+                    start = k if letters > 1 else None
+                elif labels[k] in ("taling", "dirga_mure"):
+                    start = None
+        else:
+            bases = orthography.BASES[self.script]
+            start = next((k for k in range(len(labels) - 1, -1, -1) if self.label_to_char.get(labels[k], "") in bases), 0)
+        return self.writable(labels[start or 0:], prefix=True)
+
     def to_unicode(self, labels: list[str]) -> str:
         if self.script == "jawa":
             labels = normalize_jawa_label_order(labels)

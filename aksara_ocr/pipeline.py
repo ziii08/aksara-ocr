@@ -440,7 +440,7 @@ def read_labels(ocr: OCR, probs: np.ndarray, ortho: bool | None = None) -> tuple
         return path, False
     fixed = decode.constrained_beam(
         probs, ocr.blank, lambda pre: all(k < len(ocr.labels) for k in pre)
-        and ocr.writable([ocr.labels[k] for k in pre], prefix=True))
+        and ocr.can_follow([ocr.labels[k] for k in pre]))
     if fixed is None or not ocr.writable([ocr.labels[i] for i, _ in fixed]):
         return path, False
     return fixed, True
