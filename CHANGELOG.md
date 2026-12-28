@@ -22,6 +22,8 @@ versions follow [Semantic Versioning](https://semver.org/) for the code and the 
   63 made-up photos of three pages, -4 to 4 degrees: 55 -> 97% of the characters, with an area 44 -> 97%.
 - Marks above or below the letters that an empty row separates from them are no longer cut off or given to the next line.
   Other pages stay as they were: rendered pages Jawa 95.44 -> 95.63%, Sunda 99.20 -> 99.46%, NusaAksara within 0.02 points.
+- A small pale line, such as a Latin caption, is no longer taken for the vowel marks of the line below it; in Lens the
+  highlight of that line covered the caption as well.
 - Paper that is partly in the shade is no longer cut off at the edge of the shadow.
 
 ### Changed

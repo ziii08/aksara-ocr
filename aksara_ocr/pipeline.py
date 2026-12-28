@@ -137,12 +137,24 @@ def segmentation_mask(gray: np.ndarray) -> np.ndarray:
     return mask.astype(bool)
 
 
+# a light band is a line of its own, not marks, when it is this far from the next line and holds this many shapes
+# this tall (in line heights)
+MARK_GAP, MARK_TALL, MARK_SHAPES = 1.0, 0.4, 5
+
+
 def split_at_gaps(gray: np.ndarray, spans: list[tuple[int, int]]) -> list[tuple[int, int]]:
     """Cut a span at rows that are nearly empty compared with its text rows (a blank row in a
-    photo still has some noise). Bands with little ink (the marks above or below one line) are
+    photo still has some noise). Close bands with little ink (the marks above or below one line) are
     joined to the nearest line instead of becoming lines of their own."""
     mask = segmentation_mask(gray)
     out = []
+
+    def letters(top: int, bottom: int, tall: int) -> bool:
+        if bottom - top < MARK_TALL * tall:
+            return False
+        _, _, st, _ = cv2.connectedComponentsWithStats(mask[top:bottom].astype(np.uint8), 8)
+        high, wide = st[1:, cv2.CC_STAT_HEIGHT], st[1:, cv2.CC_STAT_WIDTH]
+        return int(((high >= MARK_TALL * tall) & (wide < 4 * tall)).sum()) >= MARK_SHAPES
     for a, b in spans:
         row = mask[a:b].sum(axis=1).astype(np.float32)
         if (row > 0).sum() < 4:
@@ -170,9 +182,18 @@ def split_at_gaps(gray: np.ndarray, spans: list[tuple[int, int]]) -> list[tuple[
                 merged.append(run)
         mass = [float(row[x:y].sum()) for x, y in merged]
 
-        while len(merged) > 1 and min(mass) < 0.25 * max(mass):
-            k = int(np.argmin(mass))
-            n = k - 1 if k == len(merged) - 1 or (k > 0 and merged[k][0] - merged[k - 1][1] <= merged[k + 1][0] - merged[k][1]) else k + 1
+        while len(merged) > 1:
+            # (ink, band, nearest neighbour) of the bands that are light and close enough to be marks
+            marks = []
+            for k, (x, y) in enumerate(merged):
+                near = [(max(merged[n][0] - y, x - merged[n][1]), n) for n in (k - 1, k + 1) if 0 <= n < len(merged)]
+                gap, n = min(near)
+                tall = merged[n][1] - merged[n][0]
+                if mass[k] < 0.25 * max(mass) and (gap < MARK_GAP * tall or not letters(a + x, a + y, tall)):
+                    marks.append((mass[k], k, n))
+            if not marks:
+                break
+            _, k, n = min(marks)
             lo, hi = min(k, n), max(k, n)
             merged[lo] = [merged[lo][0], merged[hi][1]]
             mass[lo] += mass[hi]

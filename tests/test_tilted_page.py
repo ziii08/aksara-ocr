@@ -66,3 +66,14 @@ def test_marks_go_to_the_nearest_letters():
         cv2.rectangle(img, (x + 8, 138), (x + 20, 148), 0, -1)
     (_, upper), (lower, _) = pipeline.settle_marks(img, [(50, 154), (152, 220)])
     assert upper <= 138 and lower <= 138
+
+
+def test_small_light_line_is_not_taken_for_marks():
+    img = np.full((400, 1200), 255, np.uint8)
+    for x in range(40, 1100, 50):
+        cv2.rectangle(img, (x, 230), (x + 30, 300), 0, 8)
+        cv2.rectangle(img, (x + 8, 205), (x + 20, 213), 0, -1)  # marks of this line
+    for x in range(40, 400, 30):  # a caption in small thin letters above it
+        cv2.rectangle(img, (x, 40), (x + 16, 80), 0, 2)
+    spans = pipeline.split_at_gaps(img, [(30, 310)])
+    assert len(spans) == 2 and spans[0][1] < 150 and 150 < spans[1][0] <= 205
