@@ -23,6 +23,9 @@ pip install aksara-ocr
 aksara-ocr foto.jpg              # cetak teksnya; --script jawa|sunda, --json untuk kotak per baris
 ```
 
+**Coba langsung di browser**: https://huggingface.co/spaces/ziii08/aksara-ocr. Berjalan di perangkatmu sendiri, gambarnya
+tidak diunggah.
+
 Saat pertama dijalankan, model V2.9 (11 MB) diunduh ke folder cache. Untuk aplikasi web, training, dan evaluasi,
 ambil repo-nya:
 

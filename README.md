@@ -26,7 +26,8 @@ pip install aksara-ocr   # numpy, opencv-python-headless, ai-edge-litert
 aksara-ocr photo.jpg             # prints the text; --script jawa|sunda, --json for boxes
 ```
 
-**In the browser**: [web/](https://github.com/ziii08/aksara-ocr/blob/main/web/README.md) builds Aksara Lens as a static page that needs no server.
+**Try it in the browser**: https://huggingface.co/spaces/ziii08/aksara-ocr. It runs on your device; the image is not uploaded
+([how it is built](https://github.com/ziii08/aksara-ocr/blob/main/web/README.md)).
 
 The first run downloads the V2.9 models (11 MB, checksums verified) to your user cache; `aksara-ocr --download`
 does only that. The web app, training and evaluation need the repository:
