@@ -21,6 +21,7 @@ sys.path.insert(0, str(ROOT))
 from aksara_ocr import pipeline as lens  # noqa: E402
 from aksara_ocr import script_filter as sf  # noqa: E402
 from aksara_ocr.models import default_set, model_sets  # noqa: E402
+from training import generate_sequence as gs  # noqa: E402
 from training import realistic  # noqa: E402
 
 LATIN_FONTS = [p for p in map(Path, [
@@ -83,7 +84,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--model-set", default=None, help="default: the default model set")
     ap.add_argument("--n", type=int, default=1400)
-    ap.add_argument("--keep", default="jawa=0.995,sunda=0.99",
+    ap.add_argument("--keep", default="jawa=0.999,sunda=0.99",
                     help="share of aksara lines to keep, per script (threshold from out-of-fold predictions)")
     ap.add_argument("--folds", type=int, default=5)
     ap.add_argument("--out", type=Path, help="default: script_filter.json in the model set folder")
@@ -109,10 +110,13 @@ def main():
         for _ in range(a.n):  # Latin
             t = rnd.choice(lat)
             add(realistic.render(t, str(rnd.choice(LATIN_FONTS)), [rnd.choice(lat)], old_print=0.15, clean=rnd.random() < 0.3), 0)
-        for _ in range(a.n if script == "sunda" else a.n // 2):  # rendered aksara (any font that draws it)
+        for _ in range(a.n if script == "sunda" else a.n // 2):  # rendered aksara
             t = rnd.choice(text)
             t = " ".join(t.split()[: rnd.randint(1, 9)]) if script == "sunda" else t[: rnd.randint(4, 50)]
-            f = rnd.choice(fonts)
+            drawn_by = gs.fonts_covering(t, fonts)  # the others draw boxes, which are not aksara
+            if not drawn_by:
+                continue
+            f = rnd.choice(drawn_by)
             try:
                 add(realistic.render(t, str(f), [rnd.choice(text)[:60]], clean=rnd.random() < 0.3), 1)
             except Exception:
