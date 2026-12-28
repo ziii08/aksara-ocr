@@ -7,6 +7,8 @@ versions follow [Semantic Versioning](https://semver.org/) for the code and the 
 ## [Unreleased]
 
 ### Added
+- `web/`: Aksara Lens as a static page that runs in the visitor's browser (Pyodide + LiteRT.js); the image is not
+  uploaded. Same readings as the desktop version on 15 of 15 test images.
 - The package works without the repository: `aksara-ocr photo.jpg` downloads the models on the first run (11 MB, to the
   user cache), `aksara-ocr --download` does only that. `tools/fetch_models.py` still fills `models/` in a checkout.
 - A release tagged `v*` is published to PyPI by `.github/workflows/publish.yml`.

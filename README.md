@@ -26,6 +26,8 @@ pip install "git+https://github.com/ziii08/aksara-ocr"   # numpy, opencv-python-
 aksara-ocr photo.jpg             # prints the text; --script jawa|sunda, --json for boxes
 ```
 
+**In the browser**: [web/](https://github.com/ziii08/aksara-ocr/blob/main/web/README.md) builds Aksara Lens as a static page that needs no server.
+
 The first run downloads the V2.8 models (11 MB, checksums verified) to your user cache; `aksara-ocr --download`
 does only that. The web app, training and evaluation need the repository:
 

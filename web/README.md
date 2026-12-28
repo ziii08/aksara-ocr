@@ -1,0 +1,20 @@
+# Aksara Lens in the browser
+
+The Lens page as static files: no server, and the image stays on the visitor's device. The first visit downloads about
+35 MB (Python, OpenCV and the models), which the browser then keeps.
+
+```bash
+python web/build.py                                      # -> web/dist/
+python -m http.server -d web/dist --bind 127.0.0.1 8790   # try it on http://127.0.0.1:8790
+```
+
+| File | |
+|---|---|
+| `build.py` | makes `dist/` from `lens/index.html`, `aksara_ocr/`, the default model set and the files here |
+| `engine.js` | answers the page's `/api/` calls from the workers |
+| `worker.js`, `engine.py` | [Pyodide](https://pyodide.org) runs the same `aksara_ocr` code as the desktop version |
+| `models.js` | [LiteRT.js](https://www.npmjs.com/package/@litertjs/core) runs the `.tflite` models |
+| `SPACE.md` | becomes `dist/README.md`: the settings of a static Hugging Face Space |
+
+A line takes about 0.1 s and a 12-megapixel photo 6 to 14 s on a laptop. The runtimes come from the jsDelivr CDN and the
+page fonts from Google Fonts, so those two see that somebody opened the page, but not the image.

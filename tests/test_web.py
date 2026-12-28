@@ -1,0 +1,65 @@
+"""The browser version (web/): the page it builds, and the repeated runs that stand in for waiting on a model."""
+import json
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[1]
+
+# in its own process: engine.py replaces the ai_edge_litert module
+REPLAY = r"""
+import base64, json, sys
+sys.path[:0] = [".", "lens", "web"]
+import cv2, numpy as np
+from ai_edge_litert.interpreter import Interpreter
+import engine
+from aksara_ocr import pipeline
+from aksara_ocr.models import default_set, model_sets
+folder = model_sets()[default_set()]["path"]
+real = {}
+for s in ("jawa", "sunda"):
+    real[s] = Interpreter(model_path=str(folder / f"aksara_{s}_ocr.tflite")); real[s].allocate_tensors()
+class Js:
+    def __init__(self, a): self.a = a
+    def to_py(self): return self.a
+def run(s, x):
+    it = real[s]; it.set_tensor(it.get_input_details()[0]["index"], x.reshape(1, 64, 512, 1)); it.invoke()
+    return it.get_tensor(it.get_output_details()[0]["index"]).copy()
+img = np.full((200, 700), 255, np.uint8)
+for y in (30, 120):
+    for x in range(40, 640, 45):
+        cv2.rectangle(img, (x, y), (x + 22, y + 40), 0, 5)
+data = "data:image/png;base64," + base64.b64encode(cv2.imencode(".png", img)[1]).decode()
+engine.start(json.dumps({"image": data, "only_aksara": False}))
+for runs in range(1, 13):
+    answer = engine.step()
+    if answer: break
+    for i, (s, x) in enumerate(engine.wanted()): engine.give(i, Js(run(s, x)))
+class Direct(engine.Interpreter):
+    def invoke(self): self.y = run(self.script, self.x)
+engine.Interpreter.invoke = Direct.invoke
+want = pipeline.ocr_image(img, only_aksara=False)
+print(json.dumps([runs, json.loads(answer)["text"], want["text"]]))
+"""
+
+
+def test_page_has_its_hooks():
+    sys.path.insert(0, str(ROOT / "web"))
+    import build
+    html = build.page()
+    assert html.index("engine.js") < html.index("loadModels()")  # /api/ is answered before the page asks
+    assert html.count('id="loading"') == 1
+    for el in ("modelSet", "compareSet", "mode", "prep", "debugBtn"):
+        assert f'id="{el}"' in html and f"#{el}" in build.HIDE
+
+
+def test_repeated_runs_end_with_the_direct_reading():
+    from aksara_ocr.models import model_sets
+    if not any(len(s["scripts"]) == 2 for s in model_sets().values()):
+        pytest.skip("no model set installed")
+    out = subprocess.run([sys.executable, "-c", REPLAY], cwd=ROOT, capture_output=True, text=True, timeout=120)
+    assert out.returncode == 0, out.stderr[-2000:]
+    runs, got, want = json.loads(out.stdout.strip().splitlines()[-1])
+    assert runs > 1 and got == want and want
