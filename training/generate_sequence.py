@@ -190,6 +190,7 @@ def _font_hash(path_str: str) -> str:
 # Unicode copies of fonts on Latin key positions (tools/convert_legacy_fonts.py). Held out as well,
 # chosen before any model had read them; the split of the other fonts stays as it was.
 LEGACY_PREFIX = "legacy_"
+VARIANT_PREFIX = "variant_zja_"  # tools/make_font_variants.py: the same font with the other shape of ja
 LEGACY_HELD_OUT = {"legacy_GEKA.ttf", "legacy_Genk-Kobra_JeJe_Rev.ttf", "legacy_Java_Genk-Kobra_Rev.ttf", "legacy_Ngalagena.ttf"}
 
 
@@ -199,6 +200,10 @@ def font_split(font_paths: list[Path], split: str) -> list[Path]:
     count once: nyk_Ngayogyan_New_Italic.ttf (held out) is the same file as the trained
     "nyk Ngayogyan New Italic.ttf", so it is dropped from the unseen set (it inflated unseen
     exact match 39.8 -> 48.0%, Codex review B6), and a duplicate is not trained twice as often."""
+    variants = {p.name.removeprefix(VARIANT_PREFIX): p for p in font_paths if p.name.startswith(VARIANT_PREFIX)}
+    if variants:  # a variant goes where its original goes
+        chosen = font_split([p for p in font_paths if not p.name.startswith(VARIANT_PREFIX)], split)
+        return chosen + [variants[p.name] for p in chosen if p.name in variants]
     legacy = sorted(p for p in font_paths if p.name.startswith(LEGACY_PREFIX))
     legacy = [p for p in legacy if (p.name in LEGACY_HELD_OUT) == (split == "val")]
     paths = sorted((p for p in font_paths if not p.name.startswith(LEGACY_PREFIX)), key=lambda path: path.name.lower())

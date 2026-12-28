@@ -40,6 +40,10 @@ Fonts from before Unicode keep their aksara on Latin key positions and draw boxe
 `python tools/convert_legacy_fonts.py` writes Unicode copies (`legacy_*`) of 15 such fonts next to
 them; the generator uses the copies. They stay under the terms of the originals and are not in git.
 
+The Sundanese letter ja has two printed shapes, and all these fonts draw the same one.
+`python tools/make_font_variants.py` writes copies with the other one (`variant_zja_*`), also only local. A copy is
+trained on or held out like its original.
+
 Training works with only the committed fonts; the models will then see fewer typefaces and do
 somewhat worse on unusual fonts. Font licenses that allow "personal use" may not cover training
 a model that you distribute: read them.

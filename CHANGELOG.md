@@ -6,6 +6,10 @@ versions follow [Semantic Versioning](https://semver.org/) for the code and the 
 
 ## [Unreleased]
 
+### Added
+- `tools/make_font_variants.py`: copies of the Sundanese fonts with the second printed shape of ja, which V2.8 reads as
+  za in 142 of 161 cases. For the next training; the released models are unchanged.
+
 ### Fixed
 - `tools/fetch_models.py` retries an interrupted download and goes on where it stopped, also in a later run.
 - A printed page border (a column of one small motif down the side) is no longer read as a letter at the start or end

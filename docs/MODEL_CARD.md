@@ -74,6 +74,8 @@ Sunda V2.8, 193 images with them: 97.82% (76.2% exact), four unseen fonts 99.01%
   (~128 such errors; Lens has a "dha spelling" option that rewrites ꦣ→ꦝ).
 - Frequent Jawa confusions: cecak missing or added, ꦶ↔ꦼ, ꦢ↔ꦤ, ꦩ↔ꦥ. Sunda: ᮩ→ᮨ, small dots
   and quotes.
+- Sunda: ja (ᮏ) printed with the bar at the top to the left, like za, is read as za (ᮐ): 142 of 161 in a synthetic test
+  with V2.8, 135 with V2.5. The shape was in no training font; `tools/make_font_variants.py` adds it for the next training.
 - Printed text only; handwriting, manuscripts (lontar, pegon) and decorative lettering were not
   trained.
 - With `script="auto"`, 4 of 809 NusaAksara Javanese images are not read as Javanese (chars 91.01 -> 90.98%), and

@@ -11,6 +11,7 @@ Sunda: Dense 256 + 1×BiLSTM(128), 69 labels (with space and Latin punctuation).
 pip install -e ".[train]"          # TensorFlow, Pillow with Raqm, SciPy, fontTools
 python tools/fonts_manifest.py     # which fonts you have (see data/fonts/README.md)
 python tools/convert_legacy_fonts.py  # Unicode copies of the fonts on Latin key positions, if you have them
+python tools/make_font_variants.py    # Sunda: copies of the fonts with the other printed shape of ja
 python tools/fetch_models.py --real-lines   # Jawa only: scanned lines (167 MB), optional
 python training/generate_sequence.py --script jawa --train-samples 100000 --val-samples 5000 \
     --natural-ratio 0.7 --seed 25
