@@ -67,7 +67,8 @@ are the only exception to the sign-off check.
 
 - Python ≥ 3.10, `ruff check .` (line length 140), type hints on public functions.
 - Comments say *why*, with the measurement that justified a choice when there is one.
-- Lens UI text is Indonesian; code, comments and docs are English.
+- Lens UI text is Indonesian with English beside it, in the `TEXTS` table of `lens/index.html`; code, comments and docs
+  are English.
 - Tests for new rules and functions in `tests/`; end-to-end tests skip themselves without models.
 
 ## Data and models

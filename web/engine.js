@@ -1,4 +1,5 @@
 // Answers the Lens page's /api/ calls from the worker instead of a server, and shows how far loading is.
+// Texts come from TEXTS in lens/index.html, through tr(); the worker sends their keys.
 (() => {
   const PAUSES = [1, 3, 8];  // seconds before each new attempt when a download fails
   const waiting = new Map();
@@ -19,7 +20,7 @@
     }
     worker.terminate();
     worker = null;
-    status = { stage: "Koneksi terputus, mencoba lagi…" };
+    status = { stage: "reconnecting" };
     show();
     setTimeout(start, PAUSES[tries++] * 1000);
   }
@@ -39,10 +40,10 @@
   }
   function show() {
     const el = document.getElementById("loading");
-    if (!el || !status) return;
-    el.classList.toggle("bad", !!status.failed);
-    el.textContent = status.failed ? `Gagal memuat: ${status.failed}. Coba muat ulang halaman ini.`
-      : status.stage ? `${status.stage} (hanya saat pertama dibuka, sekitar ${window.DOWNLOAD_MB} MB)` : "Siap. Foto diproses di perangkat ini, tidak dikirim ke mana pun.";
+    if (!el) return;
+    el.classList.toggle("bad", !!(status && status.failed));
+    el.textContent = !status ? tr("loading") : status.failed ? tr("loadFailed", { error: status.failed })
+      : status.stage ? tr("firstVisit", { stage: tr(status.stage), mb: window.DOWNLOAD_MB }) : tr("ready");
   }
   document.addEventListener("DOMContentLoaded", show);
   const real = window.fetch.bind(window);

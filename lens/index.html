@@ -150,7 +150,7 @@
     .bar button { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 7px 4px;
       background: var(--panel2); border: 1px solid var(--line); border-radius: 12px; font-size: 12px; }
     .bar button span { font-size: 19px; line-height: 1; }
-    .bar button b { font-weight: 400; }
+    .bar button b { font-weight: inherit; }
     .bar button.primary { background: var(--accent); color: #0b1020; border-color: var(--accent); font-weight: 600; }
     .bar button.on { background: var(--accent-bg); border-color: var(--accent); color: var(--accent); }
     .bar button:disabled { opacity: .45; }
@@ -158,47 +158,148 @@
   .saverow { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin: 6px 0 12px; }
   .saverow .hint { margin: 0; }
 </style>
+<script>
+// Every text of the page, in Indonesian (id) and English (en). Elements with data-t / data-t-title get theirs on load,
+// the scripts call tr(). {name} is filled in by tr(key, { name }). web/engine.js and web/worker.js use this table too.
+const TEXTS = {
+  "newImageShort": { "id": "＋ Baru", "en": "＋ New" },
+  "newImage": { "id": "Gambar baru", "en": "New image" },
+  "settings": { "id": "Pengaturan", "en": "Settings" },
+  "script": { "id": "Aksara", "en": "Script" },
+  "scriptAuto": { "id": "Otomatis", "en": "Automatic" },
+  "jawa": { "id": "Jawa", "en": "Javanese" },
+  "sunda": { "id": "Sunda", "en": "Sundanese" },
+  "model": { "id": "Model", "en": "Model" },
+  "compare": { "id": "Bandingkan", "en": "Compare" },
+  "mode": { "id": "Mode", "en": "Mode" },
+  "modeHelp": { "id": "Baris utuh = satu baris dibaca sekaligus, hanya baris yang sangat panjang dipotong. Potongan = cara aplikasi HP sekarang.",
+                "en": "Whole line = each line is read in one go, only very long lines are cut. Pieces = the way the phone app reads now." },
+  "modeAuto": { "id": "baris utuh (disarankan)", "en": "whole line (recommended)" },
+  "modeApp": { "id": "potongan (app lama)", "en": "pieces (old app)" },
+  "modeLine": { "id": "baris utuh, tanpa pengaman", "en": "whole line, no safeguard" },
+  "clean": { "id": "Bersihkan", "en": "Clean up" },
+  "cleanHelp": { "id": "Dibersihkan sebelum OCR: batang gelap di tepi (bingkai layar/halaman) dan cahaya tidak rata (bayangan foto)",
+                 "en": "Cleaned up before OCR: dark bars at the edges (frame of a screen or page) and uneven light (shadows in the photo)" },
+  "cleanAll": { "id": "fokus + tepi + bintik + cahaya", "en": "focus + edges + specks + light" },
+  "cleanNoDots": { "id": "fokus + tepi + cahaya", "en": "focus + edges + light" },
+  "cleanEdgeLight": { "id": "tepi + cahaya", "en": "edges + light" },
+  "cleanEdge": { "id": "tepi saja", "en": "edges only" },
+  "cleanOff": { "id": "mati", "en": "off" },
+  "otherText": { "id": "Teks lain", "en": "Other text" },
+  "otherTextHelp": { "id": "Teks Latin dan tulisan lain di halaman (menu, tanggal, keterangan foto) diabaikan. Matikan untuk tabel abjad / huruf tunggal.",
+                     "en": "Latin text and other writing on the page (menus, dates, photo captions) is ignored. Turn this off for alphabet charts or single letters." },
+  "otherTextIgnore": { "id": "abaikan (hanya aksara)", "en": "ignore (script only)" },
+  "otherTextShow": { "id": "tampilkan semua", "en": "show all" },
+  "dha": { "id": "Ejaan dha", "en": "Spelling of dha" },
+  "dhaHelp": { "id": "Cetakan lama memakai bentuk ꦣ untuk bunyi dha, ejaan sekarang ꦝ. 'Sesuai gambar' menyalin persis yang tercetak.",
+               "en": "Old prints use the shape ꦣ for the sound dha, today's spelling uses ꦝ. 'As in the image' copies exactly what is printed." },
+  "dhaAsPrinted": { "id": "sesuai gambar (ꦣ)", "en": "as in the image (ꦣ)" },
+  "dhaModern": { "id": "modern (ꦣ → ꦝ)", "en": "modern (ꦣ → ꦝ)" },
+  "debug": { "id": "Debug", "en": "Debug" },
+  "debugHelp": { "id": "Tampilkan input model & potongan", "en": "Show the model input & pieces" },
+  "selectAreaHelp": { "id": "Seret di gambar untuk memilih area teks", "en": "Drag on the image to select an area of text" },
+  "selectArea": { "id": "⬚ Pilih area", "en": "⬚ Select area" },
+  "clearArea": { "id": "⬚ Hapus area", "en": "⬚ Clear area" },
+  "dragOnImage": { "id": "Seret di gambar…", "en": "Drag on the image…" },
+  "dragToSelect": { "id": "Seret di gambar untuk memilih teks", "en": "Drag on the image to select text" },
+  "barArea": { "id": "Area", "en": "Area" },
+  "barClearArea": { "id": "Hapus area", "en": "Clear area" },
+  "barDrag": { "id": "Seret…", "en": "Drag…" },
+  "dropTitle": { "id": "Foto atau unggah gambar aksara", "en": "Take a photo of the script or upload an image" },
+  "dropPhone": { "id": "Tekan <b>📷 Kamera</b> di bawah, arahkan ke tulisan aksara.", "en": "Tap <b>📷 Camera</b> below and point it at the script." },
+  "dropDesktop": { "id": "Seret gambar ke sini, tempel dengan Ctrl+V, atau pilih file.", "en": "Drag an image here, paste it with Ctrl+V, or choose a file." },
+  "camera": { "id": "Kamera", "en": "Camera" },
+  "cameraBtn": { "id": "📷 Kamera", "en": "📷 Camera" },
+  "chooseFile": { "id": "Pilih file", "en": "Choose file" },
+  "gallery": { "id": "Galeri", "en": "Gallery" },
+  "copy": { "id": "Salin", "en": "Copy" },
+  "copyCount": { "id": "Salin ({n})", "en": "Copy ({n})" },
+  "copyAll": { "id": "Salin semua", "en": "Copy all" },
+  "selectAll": { "id": "Pilih semua teks", "en": "Select all text" },
+  "copied": { "id": "Disalin", "en": "Copied" },
+  "result": { "id": "Hasil", "en": "Result" },
+  "noImage": { "id": "Belum ada gambar. Hasil OCR akan muncul di sini. Kotak biru di gambar = baris yang terbaca, kuning = ada karakter yang modelnya ragu. Klik baris untuk melihat alternatifnya.",
+               "en": "No image yet. The OCR result will appear here. Blue boxes on the image = lines that were read, yellow = has a character the model is unsure of. Click a line to see the alternatives." },
+  "notImage": { "id": "Itu bukan gambar", "en": "That is not an image" },
+  "takePhotoFirst": { "id": "Ambil foto dulu", "en": "Take a photo first" },
+  "failed": { "id": "Gagal: {error}", "en": "Failed: {error}" },
+  "sure": { "id": "yakin {p}%", "en": "confidence {p}%" },
+  "autoScript": { "id": "otomatis: {scores}", "en": "automatic: {scores}" },
+  "noText": { "id": "(tidak ada teks terbaca)", "en": "(no text was read)" },
+  "editable": { "id": "Teks bisa diedit sebelum disalin.", "en": "You can edit the text before you copy it." },
+  "unsureChars": { "id": "{n} karakter ragu", "en": "Characters the model is unsure of: {n}" },
+  "yellowBoxes": { "id": "(kotak kuning).", "en": "(yellow boxes)." },
+  "saveHelp": { "id": "Simpan foto ini dan teks di atas (setelah kamu betulkan) di laptop ini sebagai data uji/latih",
+                "en": "Save this photo and the text above (after you correct it) on this laptop as test or training data" },
+  "save": { "id": "💾 Simpan koreksi", "en": "💾 Save correction" },
+  "saveHint": { "id": "Betulkan teks di atas dulu (satu baris teks = satu baris di gambar), lalu simpan. Foto + teks benar disimpan di laptop ini saja.",
+                "en": "Correct the text above first (one line of text = one line in the image), then save. The photo and the correct text stay on this laptop only." },
+  "comparedWith": { "id": "Pembanding: {name}", "en": "Compared with: {name}" },
+  "line": { "id": "baris {n}", "en": "line {n}" },
+  "pieces": { "id": "{n} potongan", "en": "{n} pieces" },
+  "unsure": { "id": "{n} ragu", "en": "{n} unsure" },
+  "saved": { "id": "Tersimpan: {n} baris", "en": "Saved: {n} line(s)" },
+  "savedWhole": { "id": "Tersimpan (jumlah baris berubah: teks disimpan utuh)", "en": "Saved (the number of lines changed, so the text was saved as a whole)" },
+  "savedBtn": { "id": "✓ Tersimpan", "en": "✓ Saved" },
+  "saveFailed": { "id": "Gagal menyimpan: {error}", "en": "Could not save: {error}" },
+  "loading": { "id": "Memuat…", "en": "Loading…" },
+  "about": { "id": "Tentang & kode sumber", "en": "About & source code" },
+  "reconnecting": { "id": "Koneksi terputus, mencoba lagi…", "en": "Connection lost, trying again…" },
+  "loadPython": { "id": "Menyiapkan Python…", "en": "Preparing Python…" },
+  "loadOpenCV": { "id": "Menyiapkan OpenCV…", "en": "Preparing OpenCV…" },
+  "loadModels": { "id": "Mengunduh model aksara…", "en": "Downloading the script models…" },
+  "firstVisit": { "id": "{stage} (hanya saat pertama dibuka, sekitar {mb} MB)", "en": "{stage} (only on the first visit, about {mb} MB)" },
+  "loadFailed": { "id": "Gagal memuat: {error}. Coba muat ulang halaman ini.", "en": "Could not load: {error}. Try reloading this page." },
+  "ready": { "id": "Siap. Foto diproses di perangkat ini, tidak dikirim ke mana pun.", "en": "Ready. Photos are processed on this device and are not sent anywhere." },
+  "ocrUnfinished": { "id": "OCR tidak selesai", "en": "OCR did not finish" }
+};
+// ?lang=en or ?lang=id wins, then the first of the browser's languages that the page has; Indonesian otherwise
+const LANG = [new URLSearchParams(location.search).get("lang"), ...(navigator.languages || [navigator.language])]
+  .map((l) => String(l || "").toLowerCase().split("-")[0]).find((l) => l === "id" || l === "en") || "id";
+document.documentElement.lang = LANG;
+function tr(key, vars = {}) { return TEXTS[key][LANG].replace(/\{(\w+)\}/g, (_, k) => vars[k]); }
+</script>
 </head>
 <body>
 <div class="app">
   <header>
     <h1>Aksara <span>Lens</span></h1>
     <span class="spacer mobile"></span>
-    <button class="btn mobile" id="newBtnM" title="Gambar baru">＋ Baru</button>
-    <button class="btn mobile" id="setBtn" title="Pengaturan">⚙</button>
+    <button class="btn mobile" id="newBtnM" data-t-title="newImage" data-t="newImageShort"></button>
+    <button class="btn mobile" id="setBtn" data-t-title="settings">⚙</button>
     <div class="settings" id="settings">
-    <label class="ctl">Aksara
-      <select id="script"><option value="auto">Otomatis</option><option value="jawa">Jawa</option><option value="sunda">Sunda</option></select>
+    <label class="ctl"><span data-t="script"></span>
+      <select id="script"><option value="auto" data-t="scriptAuto"></option><option value="jawa" data-t="jawa"></option><option value="sunda" data-t="sunda"></option></select>
     </label>
-    <label class="ctl">Model <select id="modelSet"></select></label>
-    <label class="ctl">Bandingkan <select id="compareSet"><option value="">—</option></select></label>
-    <label class="ctl" title="Baris utuh = satu baris dibaca sekaligus, hanya baris yang sangat panjang dipotong. Potongan = cara aplikasi HP sekarang.">Mode
-      <select id="mode"><option value="auto">baris utuh (disarankan)</option><option value="app">potongan (app lama)</option><option value="line">baris utuh, tanpa pengaman</option></select>
+    <label class="ctl"><span data-t="model"></span> <select id="modelSet"></select></label>
+    <label class="ctl"><span data-t="compare"></span> <select id="compareSet"><option value="">—</option></select></label>
+    <label class="ctl" data-t-title="modeHelp"><span data-t="mode"></span>
+      <select id="mode"><option value="auto" data-t="modeAuto"></option><option value="app" data-t="modeApp"></option><option value="line" data-t="modeLine"></option></select>
     </label>
-    <label class="ctl" title="Dibersihkan sebelum OCR: batang gelap di tepi (bingkai layar/halaman) dan cahaya tidak rata (bayangan foto)">Bersihkan
-      <select id="prep"><option value="focus,frame,dots,light">fokus + tepi + bintik + cahaya</option><option value="focus,frame,light">fokus + tepi + cahaya</option><option value="frame,light">tepi + cahaya</option><option value="frame">tepi saja</option><option value="">mati</option></select>
+    <label class="ctl" data-t-title="cleanHelp"><span data-t="clean"></span>
+      <select id="prep"><option value="focus,frame,dots,light" data-t="cleanAll"></option><option value="focus,frame,light" data-t="cleanNoDots"></option><option value="frame,light" data-t="cleanEdgeLight"></option><option value="frame" data-t="cleanEdge"></option><option value="" data-t="cleanOff"></option></select>
     </label>
-    <label class="ctl" title="Teks Latin dan tulisan lain di halaman (menu, tanggal, keterangan foto) diabaikan. Matikan untuk tabel abjad / huruf tunggal.">Teks lain
-      <select id="onlyAksara"><option value="1">abaikan (hanya aksara)</option><option value="0">tampilkan semua</option></select>
+    <label class="ctl" data-t-title="otherTextHelp"><span data-t="otherText"></span>
+      <select id="onlyAksara"><option value="1" data-t="otherTextIgnore"></option><option value="0" data-t="otherTextShow"></option></select>
     </label>
-    <label class="ctl" title="Cetakan lama memakai bentuk ꦣ untuk bunyi dha, ejaan sekarang ꦝ. 'Sesuai gambar' menyalin persis yang tercetak.">Ejaan dha
-      <select id="dda"><option value="">sesuai gambar (ꦣ)</option><option value="modern">modern (ꦣ → ꦝ)</option></select>
+    <label class="ctl" data-t-title="dhaHelp"><span data-t="dha"></span>
+      <select id="dda"><option value="" data-t="dhaAsPrinted"></option><option value="modern" data-t="dhaModern"></option></select>
     </label>
-    <button class="btn" id="debugBtn" title="Tampilkan input model & potongan">Debug</button>
+    <button class="btn" id="debugBtn" data-t-title="debugHelp" data-t="debug"></button>
     </div>
     <span class="spacer desktop"></span>
-    <button class="btn desktop" id="cropBtn" title="Seret di gambar untuk memilih area teks">⬚ Pilih area</button>
-    <button class="btn desktop" id="newBtn">Gambar baru</button>
+    <button class="btn desktop" id="cropBtn" data-t-title="selectAreaHelp" data-t="selectArea"></button>
+    <button class="btn desktop" id="newBtn" data-t="newImage"></button>
   </header>
   <main>
     <section class="stage" id="stage">
       <div class="drop" id="drop">
-        <h2>Foto atau unggah gambar aksara</h2>
-        <div class="mobile" style="margin-bottom:6px">Tekan <b>📷 Kamera</b> di bawah, arahkan ke tulisan aksara.</div>
-        <div>Seret gambar ke sini, tempel dengan Ctrl+V, atau pilih file.</div>
+        <h2 data-t="dropTitle"></h2>
+        <div class="mobile" style="margin-bottom:6px" data-t="dropPhone"></div>
+        <div data-t="dropDesktop"></div>
         <div class="row">
-          <button class="btn primary" id="camBtn">📷 Kamera</button>
-          <button class="btn" id="fileBtn">Pilih file</button>
+          <button class="btn primary" id="camBtn" data-t="cameraBtn"></button>
+          <button class="btn" id="fileBtn" data-t="chooseFile"></button>
         </div>
       </div>
       <div class="wrap" id="wrap">
@@ -206,7 +307,7 @@
         <canvas class="shade" id="shade"></canvas>
         <div class="overlay" id="overlay"></div>
         <div class="textlayer" id="textlayer"></div>
-        <div class="lensbar" id="lensbar" style="display:none"><button id="copySelBtn" class="copy" style="display:none">Salin</button><button id="selAllBtn">Pilih semua teks</button></div>
+        <div class="lensbar" id="lensbar" style="display:none"><button id="copySelBtn" class="copy" style="display:none" data-t="copy"></button><button id="selAllBtn" data-t="selectAll"></button></div>
         <div class="busy" id="busy"><div class="spin"></div></div>
       </div>
       <input type="file" id="fileIn" accept="image/*">
@@ -214,26 +315,27 @@
     </section>
     <aside>
       <div class="panel-head">
-        <b>Hasil</b><span class="meta" id="meta"></span><span class="spacer"></span>
-        <button class="btn" id="copyBtn" disabled>Salin semua</button>
+        <b data-t="result"></b><span class="meta" id="meta"></span><span class="spacer"></span>
+        <button class="btn" id="copyBtn" disabled data-t="copyAll"></button>
       </div>
       <div class="scroll" id="result">
-        <div class="hint">Belum ada gambar. Hasil OCR akan muncul di sini. Kotak biru di gambar = baris yang terbaca,
-          kuning = ada karakter yang modelnya ragu. Klik baris untuk melihat alternatifnya.</div>
+        <div class="hint" data-t="noImage"></div>
       </div>
     </aside>
   </main>
 </div>
 <nav class="bar mobile" id="bar">
-  <button id="barCam" class="primary"><span>📷</span>Kamera</button>
-  <button id="barFile"><span>🖼</span>Galeri</button>
-  <button id="barCrop"><span>⬚</span><b id="barCropTxt">Area</b></button>
-  <button id="barCopy"><span>⧉</span>Salin</button>
+  <button id="barCam" class="primary"><span>📷</span><b data-t="camera"></b></button>
+  <button id="barFile"><span>🖼</span><b data-t="gallery"></b></button>
+  <button id="barCrop"><span>⬚</span><b id="barCropTxt" data-t="barArea"></b></button>
+  <button id="barCopy"><span>⧉</span><b data-t="copy"></b></button>
 </nav>
 <div class="toast" id="toast"></div>
 <script>
 const $ = (id) => document.getElementById(id);
 const state = { dataUrl: null, natW: 0, natH: 0, crop: null, res: null, cropMode: false, sel: -1, req: 0, edited: null };
+for (const el of document.querySelectorAll("[data-t]")) el.innerHTML = tr(el.dataset.t);
+for (const el of document.querySelectorAll("[data-t-title]")) el.title = tr(el.dataset.tTitle);
 
 function toast(msg) { const t = $("toast"); t.textContent = msg; t.classList.add("on"); setTimeout(() => t.classList.remove("on"), 1400); }
 function confClass(c) { return c >= 0.85 ? "good" : c >= 0.6 ? "warn" : "bad"; }
@@ -260,7 +362,7 @@ function savePrefs() {
 }
 
 function setImage(file) {
-  if (!file || !file.type.startsWith("image/")) return toast("Itu bukan gambar");
+  if (!file || !file.type.startsWith("image/")) return toast(tr("notImage"));
   const fr = new FileReader();
   fr.onload = () => {
     state.dataUrl = fr.result; state.crop = null; state.res = null;
@@ -293,11 +395,11 @@ async function runOcr() {
     const r = await fetch("/api/ocr", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
     const j = await r.json();
     if (req !== state.req) return;
-    if (!r.ok) throw new Error(j.error || r.statusText);
+    if (!r.ok) throw new Error(j.text ? tr(j.text) : j.error || r.statusText);  // text: a key of TEXTS (web/worker.js)
     if ($("dda").value === "modern") modernDda(j);
     state.res = j; state.sel = -1; state.edited = null; render();
   } catch (e) {
-    if (req === state.req) $("result").innerHTML = `<div class="err">Gagal: ${esc(String(e.message || e))}</div>`;
+    if (req === state.req) $("result").innerHTML = `<div class="err">${tr("failed", { error: esc(String(e.message || e)) })}</div>`;
   } finally { if (req === state.req) $("busy").classList.remove("on"); }
 }
 
@@ -329,16 +431,16 @@ function render() {
   });
 
   const nLow = res.lines.reduce((a, l) => a + l.chunks.reduce((b, c) => b + c.low.length, 0), 0);
-  const auto = res.auto ? ` · otomatis: ${Object.entries(res.auto).map(([k, v]) => `${k} ${(v * 100).toFixed(0)}%`).join(", ")}` : "";
-  $("meta").textContent = `${res.script} · yakin ${(res.conf * 100).toFixed(0)}% · ${res.ms} ms${auto}`;
+  const auto = res.auto ? ` · ${tr("autoScript", { scores: Object.entries(res.auto).map(([k, v]) => `${k} ${(v * 100).toFixed(0)}%`).join(", ") })}` : "";
+  $("meta").textContent = `${res.script} · ${tr("sure", { p: (res.conf * 100).toFixed(0) })} · ${res.ms} ms${auto}`;
   $("copyBtn").disabled = $("barCopy").disabled = !res.text;
   // keep what the user typed: render() runs again on every line tap
   const shown = state.edited !== null ? state.edited : res.text;
-  let h = `<div class="fulltext" id="fulltext" contenteditable="true" spellcheck="false">${esc(shown) || "<span class='meta'>(tidak ada teks terbaca)</span>"}</div>
-    <div class="hint">Teks bisa diedit sebelum disalin. ${nLow ? `<b style="color:var(--warn)">${nLow} karakter ragu</b> (kotak kuning).` : ""}</div>
-    ${res.text ? `<div class="saverow"><button class="btn" id="saveBtn" title="Simpan foto ini dan teks di atas (setelah kamu betulkan) di laptop ini sebagai data uji/latih">💾 Simpan koreksi</button>
-      <span class="hint">Betulkan teks di atas dulu (satu baris teks = satu baris di gambar), lalu simpan. Foto + teks benar disimpan di laptop ini saja.</span></div>` : ""}`;
-  if (res.compare) h += `<div class="cmp"><div class="meta">Pembanding: ${esc($("compareSet").selectedOptions[0].text)} · yakin ${(res.compare.conf * 100).toFixed(0)}%</div><div class="t">${esc(res.compare.text) || "—"}</div></div><div style="height:12px"></div>`;
+  let h = `<div class="fulltext" id="fulltext" contenteditable="true" spellcheck="false">${esc(shown) || `<span class='meta'>${tr("noText")}</span>`}</div>
+    <div class="hint">${tr("editable")} ${nLow ? `<b style="color:var(--warn)">${tr("unsureChars", { n: nLow })}</b> ${tr("yellowBoxes")}` : ""}</div>
+    ${res.text ? `<div class="saverow"><button class="btn" id="saveBtn" title="${tr("saveHelp")}">${tr("save")}</button>
+      <span class="hint">${tr("saveHint")}</span></div>` : ""}`;
+  if (res.compare) h += `<div class="cmp"><div class="meta">${tr("comparedWith", { name: esc($("compareSet").selectedOptions[0].text) })} · ${tr("sure", { p: (res.compare.conf * 100).toFixed(0) })}</div><div class="t">${esc(res.compare.text) || "—"}</div></div><div style="height:12px"></div>`;
   h += `<div class="lines">`;
   res.lines.forEach((ln, i) => {
     if (!ln.text) return;
@@ -346,9 +448,9 @@ function render() {
     h += `<div class="ln${i === state.sel ? " sel" : ""}" data-i="${i}">
       <div class="t">${esc(ln.text)}</div>
       <div class="m"><span class="pill ${confClass(ln.conf)}">${(ln.conf * 100).toFixed(0)}%</span>
-        <span>baris ${i + 1}</span>${ln.chunks.length > 1 ? `<span>${ln.chunks.length} potongan</span>` : ""}
-        ${lows.length ? `<span class="pill warn">${lows.length} ragu</span>` : ""}<span class="spacer"></span>
-        <button class="btn" data-copy="${i}" style="padding:2px 8px;font-size:11px">Salin</button></div>
+        <span>${tr("line", { n: i + 1 })}</span>${ln.chunks.length > 1 ? `<span>${tr("pieces", { n: ln.chunks.length })}</span>` : ""}
+        ${lows.length ? `<span class="pill warn">${tr("unsure", { n: lows.length })}</span>` : ""}<span class="spacer"></span>
+        <button class="btn" data-copy="${i}" style="padding:2px 8px;font-size:11px">${tr("copy")}</button></div>
       <div class="lowlist">${lows.map((l) => `<div><span class="c">${esc(l.ch)}</span><span class="pill ${confClass(l.p)}">${(l.p * 100).toFixed(0)}%</span>
         <span class="a">${l.alts.map((a) => `<span>${esc(a.ch)}</span> ${a.label} ${(a.p * 100).toFixed(0)}%`).join(" · ")}</span></div>`).join("")}</div>
       <div class="dbg">${ln.chunks.map((c) => c.input_png ? `<img src="${c.input_png}" title="${esc(c.text)}">` : "").join("")}</div>
@@ -480,7 +582,7 @@ function selectedText() {
 document.addEventListener("selectionchange", () => {
   const t = selectedText();
   $("copySelBtn").style.display = t ? "" : "none";
-  $("copySelBtn").textContent = t ? `Salin (${[...t.replace(/\s/g, "")].length})` : "Salin";
+  $("copySelBtn").textContent = t ? tr("copyCount", { n: [...t.replace(/\s/g, "")].length }) : tr("copy");
 });
 function selectAllText() {
   const r = document.createRange(); r.selectNodeContents($("textlayer"));
@@ -509,10 +611,10 @@ async function saveCorrection() {
     const r = await fetch("/api/correction", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
     const j = await r.json();
     if (!r.ok) throw new Error(j.error || r.statusText);
-    toast(j.paired ? `Tersimpan: ${j.lines} baris` : "Tersimpan (jumlah baris berubah: teks disimpan utuh)");
-    btn.textContent = "✓ Tersimpan";
+    toast(j.paired ? tr("saved", { n: j.lines }) : tr("savedWhole"));
+    btn.textContent = tr("savedBtn");
   } catch (e) {
-    toast("Gagal menyimpan: " + (e.message || e));
+    toast(tr("saveFailed", { error: e.message || e }));
     btn.disabled = false;
   }
 }
@@ -528,7 +630,7 @@ async function copy(t) {
     document.body.appendChild(ta); ta.focus({ preventScroll: true }); ta.setSelectionRange(0, t.length);
     document.execCommand("copy"); ta.remove();
   }
-  toast("Disalin");
+  toast(tr("copied"));
 }
 
 // area selection (drag on the image)
@@ -551,9 +653,9 @@ function up() {
 }
 function setCropMode(on) { state.cropMode = on; $("cropBtn").classList.toggle("on", on); $("barCrop").classList.toggle("on", on);
   document.body.classList.toggle("crop-mode", on);
-  $("cropBtn").textContent = on ? "Seret di gambar…" : (state.crop ? "⬚ Hapus area" : "⬚ Pilih area");
-  $("barCropTxt").textContent = on ? "Seret…" : (state.crop ? "Hapus area" : "Area");
-  if (on) toast("Seret di gambar untuk memilih teks"); }
+  $("cropBtn").textContent = tr(on ? "dragOnImage" : state.crop ? "clearArea" : "selectArea");
+  $("barCropTxt").textContent = tr(on ? "barDrag" : state.crop ? "barClearArea" : "barArea");
+  if (on) toast(tr("dragToSelect")); }
 
 $("wrap").addEventListener("mousedown", down); window.addEventListener("mousemove", move); window.addEventListener("mouseup", up);
 $("wrap").addEventListener("touchstart", down, { passive: false }); window.addEventListener("touchmove", move, { passive: false }); window.addEventListener("touchend", up);
@@ -575,7 +677,7 @@ $("newBtn").onclick = () => { state.dataUrl = null; state.res = null; state.crop
 $("copyBtn").onclick = $("barCopy").onclick = () => copy(($("fulltext") || {}).innerText || "");
 $("barCam").onclick = () => $("camIn").click();
 $("barFile").onclick = () => $("fileIn").click();
-$("barCrop").onclick = () => { if (!state.dataUrl) return toast("Ambil foto dulu"); $("cropBtn").onclick(); };
+$("barCrop").onclick = () => { if (!state.dataUrl) return toast(tr("takePhotoFirst")); $("cropBtn").onclick(); };
 $("setBtn").onclick = () => { $("settings").classList.toggle("open"); $("setBtn").classList.toggle("on"); };
 $("newBtnM").onclick = () => $("newBtn").onclick();
 $("barCopy").disabled = true;

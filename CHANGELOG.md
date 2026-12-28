@@ -6,6 +6,10 @@ versions follow [Semantic Versioning](https://semver.org/) for the code and the 
 
 ## [Unreleased]
 
+### Added
+- Lens in English: the page follows the browser's language, `?lang=en` or `?lang=id` chooses one, and Indonesian
+  stays the default. All texts are in one table at the top of `lens/index.html` (#29).
+
 ## [2.10.0] - 2026-12-28
 
 The models are those of 2.9.0.

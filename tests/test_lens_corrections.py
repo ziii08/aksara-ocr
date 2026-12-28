@@ -1,6 +1,8 @@
 import base64
 import importlib.util
 import json
+import threading
+import urllib.request
 from pathlib import Path
 
 import cv2
@@ -42,3 +44,14 @@ def test_handle_correction_keeps_image_and_text(server, tmp_path):
         server.handle_correction({**req, "script": "latin"})
     with pytest.raises(ValueError):
         server.handle_correction({**req, "truth": "  "})
+
+
+def test_page_is_served_with_a_language_asked(server):
+    httpd = server.ThreadingHTTPServer(("127.0.0.1", 0), server.Handler)
+    threading.Thread(target=httpd.serve_forever, daemon=True).start()
+    try:
+        direct = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+        with direct.open(f"http://127.0.0.1:{httpd.server_port}/?lang=en", timeout=10) as r:
+            assert r.status == 200 and b"const TEXTS" in r.read()
+    finally:
+        httpd.shutdown()

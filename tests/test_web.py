@@ -1,5 +1,6 @@
-"""The browser version (web/): the page it builds, and the repeated runs that stand in for waiting on a model."""
+"""The browser version (web/): the page it builds, its texts, and the repeated runs that stand in for waiting on a model."""
 import json
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -53,6 +54,27 @@ def test_page_has_its_hooks():
     assert html.count('id="loading"') == 1
     for el in ("modelSet", "compareSet", "mode", "prep", "debugBtn"):
         assert f'id="{el}"' in html and f"#{el}" in build.HIDE
+
+
+def test_every_text_is_in_the_table_in_both_languages():
+    sys.path.insert(0, str(ROOT / "web"))
+    import build
+    html = build.page()
+    start = html.index("const TEXTS = ") + len("const TEXTS = ")
+    end = html.index("\n};\n", start) + 2
+    table = json.loads(html[start:end])
+    code = html[:start] + html[end:] + "".join((ROOT / "web" / n).read_text(encoding="utf-8") for n in ("engine.js", "worker.js"))
+    for key, t in table.items():
+        assert set(t) == {"id", "en"} and t["id"] and t["en"], key
+        assert sorted(re.findall(r"\{\w+\}", t["id"])) == sorted(re.findall(r"\{\w+\}", t["en"])), key
+        assert f'"{key}"' in code, f"{key} is not used"
+        if t["id"] != t["en"]:  # the whole Indonesian text as a string or an element's text
+            text = r"[^\n]*?".join(map(re.escape, re.split(r"\{\w+\}", t["id"])))
+            assert not re.search(rf"[>\"'`]{text}[<\"'`]", code), f"{t['id']!r} is written outside the table"
+    used = re.findall(r'data-t(?:-title)?="(\w+)"|\btr\("(\w+)"|\bsay\("(\w+)"|\b(?:stage|text): "(\w+)"', code)
+    assert len(used) > 60
+    for key in {k for m in used for k in m if k}:
+        assert key in table, key
 
 
 def test_repeated_runs_end_with_the_direct_reading():

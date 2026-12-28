@@ -2,7 +2,7 @@
 // Everything is downloaded once and then computed here; the image is never sent anywhere.
 import { loadPyodide } from "https://cdn.jsdelivr.net/pyodide/v314.0.8/full/pyodide.mjs";
 
-const say = (stage) => postMessage({ stage });
+const say = (stage) => postMessage({ stage });  // a key of TEXTS in lens/index.html, "" when ready
 const bytes = async (url) => {
   const r = await fetch(url);
   if (!r.ok) throw new Error(`${url}: ${r.status}`);
@@ -58,12 +58,12 @@ async function runAll(jobs, give) {
 }
 
 async function init() {
-  say("Menyiapkan Python…");
+  say("loadPython");
   const manifest = JSON.parse(new TextDecoder().decode(await bytes("manifest.json")));
   const py = await loadPyodide();
-  say("Menyiapkan OpenCV…");
+  say("loadOpenCV");
   await py.loadPackage(["numpy", "opencv-python"]);
-  say("Mengunduh model aksara…");
+  say("loadModels");
   py.unpackArchive(await bytes(manifest.code), "zip", { extractDir: "/app" });
   const dir = `/app/models/${manifest.set}`;
   py.FS.mkdirTree(dir);
@@ -97,7 +97,7 @@ async function ocr(engine, request) {
     wanted.destroy();
     await runAll(jobs, (k, y) => engine.give(k, y));
   }
-  throw new Error("OCR tidak selesai");
+  throw Object.assign(new Error("OCR did not finish"), { text: "ocrUnfinished" });
 }
 
 const ready = init();
@@ -109,8 +109,8 @@ onmessage = ({ data: { id, path, body } }) => {
       const engine = await ready;
       postMessage({ id, ok: true, body: path === "/api/models" ? engine.models() : await ocr(engine, body) });
     } catch (e) {
-      // Python tracebacks end with "Type: message"
-      postMessage({ id, ok: false, body: JSON.stringify({ error: String(e.message || e).trim().split("\n").pop() }) });
+      // Python tracebacks end with "Type: message"; text: our own message, which the page shows in its language
+      postMessage({ id, ok: false, body: JSON.stringify({ error: String(e.message || e).trim().split("\n").pop(), text: e.text }) });
     }
   });
 };
