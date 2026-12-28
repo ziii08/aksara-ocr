@@ -41,8 +41,14 @@ def load_gray(path: Path) -> np.ndarray | None:
     return cv2.imdecode(raw, cv2.IMREAD_GRAYSCALE)
 
 
-def crop(gray: np.ndarray, box: list[int], pad: float = 0.2) -> np.ndarray:
+def crop(gray: np.ndarray, box: list[int], pad: float = 0.2, turn: float = 0.0) -> np.ndarray:
+    """The part of the photo in the box; turn: how far (degrees clockwise) the box is turned about its centre."""
     x, y, w, h = box
+    if turn:
+        p = int(round(pad * h))
+        m = cv2.getRotationMatrix2D((x + w / 2, y + h / 2), turn, 1.0)
+        m[:, 2] += p - x, p - y
+        return cv2.warpAffine(gray, m, (w + 2 * p, h + 2 * p), flags=cv2.INTER_CUBIC, borderMode=cv2.BORDER_REPLICATE)
     p = int(round(pad * h))
     return gray[max(0, y - p): min(gray.shape[0], y + h + p), max(0, x - p): min(gray.shape[1], x + w + p)]
 
@@ -81,7 +87,7 @@ def main() -> int:
                 c[1] += 1
                 continue
             file = f"{Path(name).stem}_{i:02d}.png"
-            cv2.imwrite(str(a.out / script / file), crop(gray, ln["box"]))
+            cv2.imwrite(str(a.out / script / file), crop(gray, ln["box"], turn=ln.get("turn", 0.0)))
             rows.setdefault(script, []).append({"file": file, "text": ln["truth"], "read": ln["read"],
                                                 "edited": ln["truth"] != ln["read"]})
             c[0] += 1

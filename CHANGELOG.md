@@ -6,12 +6,19 @@ versions follow [Semantic Versioning](https://semver.org/) for the code and the 
 
 ## [Unreleased]
 
+### Added
+- Text at any angle: a page that lies askew, sideways or upside down is turned before it is read, and Lens draws the
+  highlight along the text. 66 made-up photos of three Sundanese pages turned by 8 to 180 degrees: 8 -> 98% of the
+  characters. Level pages read exactly as before; turned ones take about twice as long. The result has a new field
+  `turn` (degrees clockwise), and saved corrections keep it so that `tools/export_corrections.py` cuts level lines.
+
 ### Fixed
 - Pages photographed at an angle. The strip of dark table left along the sides joined all lines into one, which was then
   dropped, also inside an area drawn by hand. The strip is now removed and the page turned level (up to 6 degrees).
   63 made-up photos of three pages, -4 to 4 degrees: 55 -> 97% of the characters, with an area 44 -> 97%.
 - Marks above or below the letters that an empty row separates from them are no longer cut off or given to the next line.
   Other pages stay as they were: rendered pages Jawa 95.44 -> 95.63%, Sunda 99.20 -> 99.46%, NusaAksara within 0.02 points.
+- Paper that is partly in the shade is no longer cut off at the edge of the shadow.
 
 ### Changed
 - `web/`: finished lines are kept while the others are read; with that a phone photo takes 3 to 5 s in Chrome on a laptop.

@@ -310,18 +310,22 @@ function render() {
   if (!res) { drawLensLayer(null, sx, sy); return; }
   const lens = !document.body.classList.contains("debug");
   drawLensLayer(res, sx, sy);
+  const level = leveller(res), sheet = document.createElement("div");
+  Object.assign(sheet.style, { position: "absolute", inset: 0, transform: `rotate(${res.turn || 0}deg)` });
+  ov.appendChild(sheet);
   if (!lens) res.lines.forEach((ln, i) => {
     if (!ln.text) return;
     const low = ln.chunks.some((c) => c.low.length);
     // shrink the full-width line box to the union of its chunks
-    const xs = ln.chunks.map((c) => c.box[0]), xe = ln.chunks.map((c) => c.box[0] + c.box[2]);
-    const b = [Math.min(...xs), ln.box[1], Math.max(...xe) - Math.min(...xs), ln.box[3]];
+    const parts = ln.chunks.map((c) => level(c.box)), whole = level(ln.box);
+    const xs = parts.map((b) => b[0]), xe = parts.map((b) => b[0] + b[2]);
+    const b = [Math.min(...xs), whole[1], Math.max(...xe) - Math.min(...xs), whole[3]];
     const d = document.createElement("div");
     d.className = "box" + (low ? " low" : "") + (i === state.sel ? " sel" : "");
     d.title = ln.text; place(d, b); d.onclick = (e) => { e.stopPropagation(); select(i); };
-    ov.appendChild(d);
+    sheet.appendChild(d);
     if (document.body.classList.contains("debug") && ln.chunks.length > 1)
-      ln.chunks.forEach((c) => { const cd = document.createElement("div"); cd.className = "box chunk"; place(cd, c.box); ov.appendChild(cd); });
+      parts.forEach((p) => { const cd = document.createElement("div"); cd.className = "box chunk"; place(cd, p); sheet.appendChild(cd); });
   });
 
   const nLow = res.lines.reduce((a, l) => a + l.chunks.reduce((b, c) => b + c.low.length, 0), 0);
@@ -358,8 +362,17 @@ function render() {
 }
 
 // ---------------------------------------------------------------- Lens view
-function inkBox(ln) {
-  const b = ln.chunks.filter((c) => c.ink).map((c) => c.ink);
+// Text at an angle: the server gives each box around its true centre and the angle ("turn") of the text.
+// Everything is laid out as if the text were level, on a sheet that is then turned about the image centre.
+function leveller(res) {
+  const a = -((res && res.turn) || 0) * Math.PI / 180, c = Math.cos(a), s = Math.sin(a), mx = state.natW / 2, my = state.natH / 2;
+  return ([x, y, w, h]) => {
+    const dx = x + w / 2 - mx, dy = y + h / 2 - my;
+    return [mx + dx * c - dy * s - w / 2, my + dx * s + dy * c - h / 2, w, h];
+  };
+}
+function inkBox(ln, level) {
+  const b = ln.chunks.filter((c) => c.ink).map((c) => level(c.ink));
   if (!b.length) return null;
   const x0 = Math.min(...b.map((v) => v[0])), y0 = Math.min(...b.map((v) => v[1]));
   const x1 = Math.max(...b.map((v) => v[0] + v[2])), y1 = Math.max(...b.map((v) => v[1] + v[3]));
@@ -372,11 +385,17 @@ function drawLensLayer(res, sx, sy) {
   const g = cv.getContext("2d");
   g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, H);
   tl.innerHTML = "";
-  const lines = res ? res.lines.map((ln, i) => ({ ln, i, b: ln.text ? inkBox(ln) : null })).filter((x) => x.b) : [];
+  tl.style.transform = "";
+  const turn = (res && res.turn) || 0, level = leveller(res);
+  // a turned sheet reaches past the picture: long enough bands, cut off at the picture's edge
+  const over = turn ? Math.ceil((Math.hypot(W, H) - W) / 2) : 0;
+  $("wrap").style.overflow = turn ? "hidden" : "";
+  const lines = res ? res.lines.map((ln, i) => ({ ln, i, b: ln.text ? inkBox(ln, level) : null })).filter((x) => x.b) : [];
   $("lensbar").style.display = lines.length ? "flex" : "none";
   if (!lines.length) return;
   // dim everything, then cut the text out of the shade and give it a soft glow
   g.fillStyle = "rgba(0,0,0,.48)"; g.fillRect(0, 0, W, H);
+  g.translate(W / 2, H / 2); g.rotate(turn * Math.PI / 180); g.translate(-W / 2, -H / 2);
   const rects = lines.map(({ b }) => {
     const pad = Math.max(2, b[3] * sy * 0.12);
     return [b[0] * sx - pad, b[1] * sy - pad, b[2] * sx + 2 * pad, b[3] * sy + 2 * pad, Math.min(10, b[3] * sy * 0.3)];
@@ -395,8 +414,8 @@ function drawLensLayer(res, sx, sy) {
   const order = lines.slice().sort((p, q) => p.b[1] - q.b[1]);
   const band = new Map(order.map(({ i, b }, k) => {
     const prev = order[k - 1], next = order[k + 1];
-    const top = prev ? (prev.b[1] + prev.b[3] + b[1]) / 2 : Math.max(0, b[1] - b[3] * 0.6);
-    const bot = next ? (b[1] + b[3] + next.b[1]) / 2 : Math.min(state.natH, b[1] + b[3] * 1.6);
+    const top = prev ? (prev.b[1] + prev.b[3] + b[1]) / 2 : Math.max(turn ? -Infinity : 0, b[1] - b[3] * 0.6);
+    const bot = next ? (b[1] + b[3] + next.b[1]) / 2 : Math.min(turn ? Infinity : state.natH, b[1] + b[3] * 1.6);
     return [i, [top, bot]];
   }));
   let row = null;
@@ -404,7 +423,7 @@ function drawLensLayer(res, sx, sy) {
     const s = document.createElement("span");
     s.className = "tl"; s.textContent = text; s.dataset.line = i;
     const h = box[3] * sy, top0 = band.get(i)[0] * sy;
-    Object.assign(s.style, { left: box[0] * sx + "px", top: box[1] * sy - top0 + "px", fontSize: h * 0.62 + "px", lineHeight: h + "px", height: h + "px" });
+    Object.assign(s.style, { left: box[0] * sx + over + "px", top: box[1] * sy - top0 + "px", fontSize: h * 0.62 + "px", lineHeight: h + "px", height: h + "px" });
     row.appendChild(s);
     const natural = s.getBoundingClientRect().width || 1;
     s.style.transform = `scaleX(${Math.max(0.05, (box[2] * sx + 1.5) / natural)})`;  // +1.5 px: no seams between letters
@@ -413,11 +432,12 @@ function drawLensLayer(res, sx, sy) {
     const [top, bot] = band.get(i);
     row = document.createElement("div");
     row.className = "tline"; row.dataset.line = i;
-    Object.assign(row.style, { top: top * sy + "px", height: (bot - top) * sy + "px" });
+    Object.assign(row.style, { top: top * sy + "px", height: (bot - top) * sy + "px", left: -over + "px", right: -over + "px" });
     tl.appendChild(row);
-    if (ln.cells && ln.cells.length) ln.cells.forEach((c) => put(c.t, c.box, i));
+    if (ln.cells && ln.cells.length) ln.cells.forEach((c) => put(c.t, level(c.box), i));
     else put(ln.text, b, i);
   }
+  if (turn) tl.style.transform = `rotate(${turn}deg)`;  // last: the letters are measured level
 }
 function selectRange(first, last) {
   const r = document.createRange(); r.setStartBefore(first); r.setEndAfter(last);
@@ -485,7 +505,7 @@ async function saveCorrection() {
   try {
     const body = { image: state.dataUrl, script: res.script, model_set: $("modelSet").value, crop: state.crop,
       read: res.text, truth: state.edited !== null ? state.edited : res.text,
-      lines: res.lines.filter((l) => l.text).map((l) => ({ box: l.box, text: l.text })) };
+      lines: res.lines.filter((l) => l.text).map((l) => ({ box: l.box, text: l.text, turn: res.turn || 0 })) };
     const r = await fetch("/api/correction", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
     const j = await r.json();
     if (!r.ok) throw new Error(j.error || r.statusText);

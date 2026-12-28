@@ -81,7 +81,8 @@ def pair_lines(lines: list[dict], truth: str) -> list[dict] | None:
     rows = truth.strip("\n").split("\n")
     if not read or len(rows) != len(read):
         return None
-    return [{"box": [round(v) for v in l["box"]], "read": l["text"], "truth": t.strip()} for l, t in zip(read, rows)]
+    return [{"box": [round(v) for v in l["box"]], **({"turn": round(float(l["turn"]), 2)} if l.get("turn") else {}),
+             "read": l["text"], "truth": t.strip()} for l, t in zip(read, rows)]
 
 
 def save_image(data_url: str, folder: Path) -> str:
@@ -120,6 +121,7 @@ def log_request(req: dict, res: dict) -> None:
              "settings": {**{k: req.get(k) for k in ("script", "model_set", "mode", "crop", "compare_set")},
                           "prep": list(req.get("prep", pipeline.DEFAULT_PREP))},
              "script": res["script"], "text": res["text"], "conf": res["conf"], "auto": res.get("auto"),
+             "turn": round(res.get("turn", 0.0), 2),
              "compare": res.get("compare"),
              "lines": [{"box": [round(v) for v in l["box"]], "text": l["text"], "conf": l["conf"],
                         "chunks": [{"box": [round(v) for v in c["box"]], "labels": c["labels"],

@@ -78,6 +78,25 @@ def once(f):
 
 server.decode_image = once(server.decode_image)
 pipeline.clean_page = once(pipeline.clean_page)
+pipeline.text_direction = once(pipeline.text_direction)
+pipeline.turn_to_text = once(pipeline.turn_to_text)
+
+
+class NotYet(Exception):
+    """Readings are missing."""
+
+
+def finished(f):
+    """What is tried next depends on what was read (is the page upside down?), so wait for the real readings first."""
+    def g(*args):
+        result = f(*args)
+        if missing:
+            raise NotYet
+        return result
+    return g
+
+
+pipeline.read_page = finished(pipeline.read_page)
 
 
 def line_once(f):

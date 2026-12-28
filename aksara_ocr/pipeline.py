@@ -556,6 +556,26 @@ def _motif_pitch(col: np.ndarray) -> int:
     return pitch
 
 
+def _past_shadows(small: np.ndarray, x: int, y: int, bw: int, bh: int) -> tuple[int, int, int, int]:
+    """Move the sides of the panel outwards as long as it only gets darker gradually: that is paper in the
+    shade. At the real edge of a page or screen the brightness drops at once, and to less than half."""
+    paper = cv2.morphologyEx(small, cv2.MORPH_CLOSE, cv2.getStructuringElement(cv2.MORPH_RECT, (15, 15)))
+    step, least = 8, 0.5 * float(np.median(paper[y:y + bh, x:x + bw]))
+
+    def end(profile: np.ndarray, start: int) -> int:  # towards the end of the profile
+        at = start
+        while at + step < profile.size and profile[at + step] >= max(least, 0.75 * profile[at]):
+            at += 1
+        if at - start < 0.03 * profile.size:  # only the blur of the edge
+            return start
+        return profile.size - 1 if at + step >= profile.size else at
+    cols = np.median(paper[y:y + bh], axis=0).astype(np.float32)
+    x1, x0 = end(cols, x + bw - 1), cols.size - 1 - end(cols[::-1], cols.size - 1 - x)
+    rows = np.median(paper[:, x0:x1 + 1], axis=1).astype(np.float32)
+    y1, y0 = end(rows, y + bh - 1), rows.size - 1 - end(rows[::-1], rows.size - 1 - y)
+    return x0, y0, x1 - x0 + 1, y1 - y0 + 1
+
+
 def focus_content(gray: np.ndarray) -> tuple[np.ndarray, int, int]:
     """Photo of a screen / paper on a dark table: the image border is dark but the text sits
     on one big bright panel. Without this, polarity is guessed from the dark border (text
@@ -585,6 +605,7 @@ def focus_content(gray: np.ndarray) -> tuple[np.ndarray, int, int]:
     dark_frac = float((panel <= otsu).mean())
     if not 0.003 <= dark_frac <= 0.45:  # a panel must hold some dark ink, not be mostly dark
         return gray, 0, 0
+    x, y, bw, bh = _past_shadows(small, x, y, bw, bh)
     inset_x, inset_y = int(bw * 0.01) + 1, int(bh * 0.01) + 1
     x0, y0 = int((x + inset_x) / f), int((y + inset_y) / f)
     x1, y1 = int((x + bw - inset_x) / f), int((y + bh - inset_y) / f)
@@ -792,18 +813,74 @@ def page_tilt(gray: np.ndarray) -> float:
     return float(best) if abs(best) >= MIN_TILT and sharpness(best) >= TILT_GAIN * level else 0.0
 
 
+def turn_to_text(gray: np.ndarray, points: np.ndarray, angle: float) -> tuple[np.ndarray, np.ndarray]:
+    """Like turn_image, cut to the part that holds ink: turning adds corners, and a page that fills little of
+    the picture is not recognised as one."""
+    turned, back = turn_image(gray, angle)
+    x, y = cv2.invertAffineTransform(back) @ np.stack([points[0], points[1], np.ones(points.shape[1])])
+    h, w = turned.shape
+    margin = 0.06 * max(gray.shape)
+    x0, x1 = (int(v) for v in np.clip(np.percentile(x, [0.2, 99.8]) + [-margin, margin], 0, w))
+    y0, y1 = (int(v) for v in np.clip(np.percentile(y, [0.2, 99.8]) + [-margin, margin], 0, h))
+    back = back.copy()
+    back[:, 2] += back[:, :2] @ (x0, y0)
+    return turned[y0:y1, x0:x1], back
+
+
 def straighten(gray: np.ndarray) -> tuple[np.ndarray, np.ndarray | None]:
     """The page turned so that its lines are level, and the matrix that takes points back (None: not turned)."""
     angle = page_tilt(gray)
     if not angle:
         return gray, None
+    return turn_image(gray, angle, 255 if bright_background(gray) else 0)
+
+
+TURN_GAIN = 1.3  # how much sharper the rows must get before a page is turned by more than MAX_TILT
+
+
+def _ink_points(gray: np.ndarray) -> np.ndarray | None:
+    """Ink of a photo as it is, before the page is cut out: (x, y, darkness) rows in image pixels. Ink is
+    what is darker (or lighter) than its close surroundings, so a table or a shadow does not count."""
+    f = min(1.0, 500 / max(gray.shape))
+    small = cv2.resize(gray, None, fx=f, fy=f, interpolation=cv2.INTER_AREA)
+    se = cv2.getStructuringElement(cv2.MORPH_RECT, (15, 15))
+    paper = cv2.morphologyEx(small, cv2.MORPH_CLOSE, se).astype(np.float32)
+    dark = (paper - small) / (paper + 50)  # +50: noise on a dark table is no ink
+    light = cv2.morphologyEx(small, cv2.MORPH_TOPHAT, se).astype(np.float32) / (paper + 50)
+    ink = dark if dark.sum() >= light.sum() else light
+    y, x = np.nonzero(ink > 0.2)
+    if y.size < 50:
+        return None
+    # spread inside the pixel: on the bare grid 45 degrees looks sharp for any picture
+    spread = np.random.default_rng(0).uniform(0, 1, (2, y.size))
+    return np.stack([(x + spread[0]) / f, (y + spread[1]) / f, ink[y, x]])
+
+
+def text_direction(points: np.ndarray, size: float) -> float:
+    """Rough angle in degrees (-90 to 90) by which the text of a photo is turned clockwise, 0 when it is
+    about level. Text that is upside down looks level. size: the longer side of the photo."""
+    x, y = points[0] * 500 / size, points[1] * 500 / size
+
+    def sharpness(angle: float) -> float:
+        a = np.deg2rad(angle)
+        rows = np.bincount((y * np.cos(a) - x * np.sin(a) + 750).astype(int), points[2])
+        return float((np.diff(rows) ** 2).sum())
+    level = max(sharpness(a) for a in np.arange(-MAX_TILT, MAX_TILT + 1))
+    best = max(np.arange(-90.0, 90.0), key=sharpness)
+    return float(best) if abs(best) > MAX_TILT and sharpness(best) >= TURN_GAIN * level else 0.0
+
+
+def turn_image(gray: np.ndarray, angle: float, fill: int | None = None) -> tuple[np.ndarray, np.ndarray]:
+    """The whole image turned back by angle, on a canvas that holds all of it, and the matrix that takes
+    points back. The new corners get the brightness fill, by default that of the image border."""
     h, w = gray.shape
     m = cv2.getRotationMatrix2D((w / 2, h / 2), angle, 1.0)
     c, s = abs(m[0, 0]), abs(m[0, 1])
     nw, nh = int(np.ceil(w * c + h * s)), int(np.ceil(h * c + w * s))
     m[:, 2] += (nw - w) / 2, (nh - h) / 2
-    paper = 255 if bright_background(gray) else 0
-    return cv2.warpAffine(gray, m, (nw, nh), flags=cv2.INTER_CUBIC, borderValue=paper), cv2.invertAffineTransform(m)
+    if fill is None:
+        fill = int(np.median(np.concatenate([gray[0], gray[-1], gray[:, 0], gray[:, -1]])))
+    return cv2.warpAffine(gray, m, (nw, nh), flags=cv2.INTER_CUBIC, borderValue=fill), cv2.invertAffineTransform(m)
 
 
 def clean_page(gray: np.ndarray, mode: str, prep: tuple[str, ...]) -> tuple[tuple, list[tuple[int, int]], np.ndarray | None]:
@@ -918,14 +995,13 @@ def run_pipeline(gray: np.ndarray, script: str, set_key: str, mode: str, debug: 
     for line in lines_out:
         line.pop("_p", None)
         line.pop("_n", None)
-        for b in [line["box"]] + [c["box"] for c in line["chunks"]] + [c["ink"] for c in line["chunks"] if "ink" in c] \
-                + [c["box"] for c in line.get("cells", [])]:
-            if back is not None:  # an upright box around the same centre
-                x, y = back @ (b[0] + b[2] / 2, b[1] + b[3] / 2, 1.0)
-                b[0], b[1] = float(x - b[2] / 2), float(y - b[3] / 2)
+        for b in _boxes(line):
+            if back is not None:
+                _move_box(b, back)
             b[0] += fx
             b[1] += fy
-    return {"script": script, "text": "\n".join(t for t in all_lines_text if t), "lines": lines_out,
+    turn = 0.0 if back is None else float(np.degrees(np.arctan2(back[1, 0], back[0, 0])))
+    return {"script": script, "turn": turn, "text": "\n".join(t for t in all_lines_text if t), "lines": lines_out,
             "conf": round(float(np.mean([l["conf"] for l in lines_out if l["text"]] or [0])), 3)}
 
 
@@ -941,6 +1017,18 @@ def decode_image(data_url: str) -> np.ndarray:
     # IMREAD_UNCHANGED ignores the EXIF orientation of phone photos, the browser applies it:
     # decode again so the picture (and the crop the user drew on it) is upright
     return cv2.imdecode(raw, cv2.IMREAD_GRAYSCALE)
+
+
+def _boxes(line: dict) -> list[list[float]]:
+    """Every box of a line: its own and those of its parts."""
+    return [line["box"]] + [c["box"] for c in line["chunks"]] + [c["ink"] for c in line["chunks"] if "ink" in c] \
+        + [c["box"] for c in line.get("cells", [])]
+
+
+def _move_box(b: list[float], back: np.ndarray) -> None:
+    """Move the centre of a box to where it was before the image was turned; its size stays."""
+    x, y = back @ (b[0] + b[2] / 2, b[1] + b[3] / 2, 1.0)
+    b[0], b[1] = float(x - b[2] / 2), float(y - b[3] / 2)
 
 
 def _letters(text: str) -> int:
@@ -975,11 +1063,36 @@ def mix_scripts(main: dict, other: dict) -> dict:
     return out
 
 
+def _amount_read(res: dict) -> float:
+    """Letters read, weighted by how sure the model is: text read in the wrong direction gives few and unsure ones."""
+    return sum(max(0.0, line["conf"] - 0.5) * _letters(line["text"]) for line in res["lines"])
+
+
+def unsure(res: dict) -> bool:
+    """Is this reading doubtful enough to try the page the other way up?"""
+    return res["conf"] < 0.9 or _amount_read(res) == 0
+
+
+def read_page(gray: np.ndarray, script: str, scripts: list[str], set_key: str, mode: str, prep: tuple[str, ...],
+              only_aksara: bool, debug: bool) -> dict:
+    """Clean the page once and read it; script "auto" runs both models and keeps the more confident reading."""
+    if script != "auto":
+        return run_pipeline(gray, script, set_key, mode, debug, prep, only_aksara)
+    page = clean_page(gray, mode, prep)
+    cands = [run_pipeline(gray, s, set_key, mode, debug, prep, only_aksara, page) for s in ("jawa", "sunda") if s in scripts]
+    res = max(cands, key=lambda r: r["conf"])
+    res["auto"] = {r["script"]: r["conf"] for r in cands}
+    if PER_LINE_SCRIPT and len(cands) == 2:
+        res = mix_scripts(res, next(r for r in cands if r is not res))
+    return res
+
+
 def ocr_image(gray: np.ndarray, script: str = "auto", set_key: str | None = None, mode: str = DEFAULT_MODE,
               prep: tuple[str, ...] = DEFAULT_PREP, only_aksara: bool = True, debug: bool = False,
               crop: dict | None = None) -> dict:
     """OCR a grayscale image. crop = {x, y, w, h} in image pixels. script "auto" runs both models
-    and keeps the more confident reading. Boxes in the result are in image coordinates."""
+    and keeps the more confident reading. Text at any angle is turned level first. Boxes in the result are in image
+    coordinates; "turn" is the clockwise angle in degrees by which to turn each about its centre to lie on the text."""
     from .models import available_sets_map, default_set
 
     set_key = set_key or default_set()
@@ -994,18 +1107,26 @@ def ocr_image(gray: np.ndarray, script: str = "auto", set_key: str | None = None
     scripts = available_sets_map().get(set_key, [])
     if not scripts:
         raise ValueError(f"model set {set_key!r} not found (see models/README.md)")
-    if script == "auto":
-        page = clean_page(gray, mode, prep)
-        cands = [run_pipeline(gray, s, set_key, mode, debug, prep, only_aksara, page) for s in ("jawa", "sunda") if s in scripts]
-        res = max(cands, key=lambda r: r["conf"])
-        res["auto"] = {r["script"]: r["conf"] for r in cands}
-        if PER_LINE_SCRIPT and len(cands) == 2:
-            res = mix_scripts(res, next(r for r in cands if r is not res))
-    else:
-        res = run_pipeline(gray, script, set_key, mode, debug, prep, only_aksara)
+    res = read_page(gray, script, scripts, set_key, mode, prep, only_aksara, debug)
+    points = _ink_points(gray) if mode == "auto" and min(gray.shape) >= PAGE_MIN else None
+    if points is not None:
+        angle = text_direction(points, max(gray.shape))
+        # sideways text may face either way, and an unsure reading may come from a page that is upside down
+        turns = [angle] if angle else [180.0] if unsure(res) else []
+        if abs(angle) > 45:
+            turns.append(angle - 180 if angle > 0 else angle + 180)
+        level = _amount_read(res)
+        for angle in turns:
+            turned, back = turn_to_text(gray, points, angle)
+            other = read_page(turned, script, scripts, set_key, mode, prep, only_aksara, debug)
+            if _amount_read(other) > max(_amount_read(res), 1.5 * level):
+                for line in other["lines"]:
+                    for b in _boxes(line):
+                        _move_box(b, back)
+                other["turn"] += angle
+                res = other
     for line in res["lines"]:  # back to the coordinates of the image that came in
-        for b in [line["box"]] + [c["box"] for c in line["chunks"]] + [c["ink"] for c in line["chunks"] if "ink" in c] \
-                + [c["box"] for c in line.get("cells", [])]:
+        for b in _boxes(line):
             b[0], b[1] = b[0] / scale + ox, b[1] / scale + oy
             b[2], b[3] = b[2] / scale, b[3] / scale
     res["model_set"], res["mode"] = set_key, mode
