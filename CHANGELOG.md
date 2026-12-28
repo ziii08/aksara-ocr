@@ -11,6 +11,8 @@ versions follow [Semantic Versioning](https://semver.org/) for the code and the 
   za in 142 of 161 cases. For the next training; the released models are unchanged.
 
 ### Fixed
+- Automatic script choice: a line that only the less confident model kept needs at least 3 letters. A scrap of a Latin
+  caption no longer turns up as Javanese on a Sundanese page.
 - `tools/fetch_models.py` retries an interrupted download and goes on where it stopped, also in a later run.
 - A printed page border (a column of one small motif down the side) is no longer read as a letter at the start or end
   of each line. Scanned Javanese lines 98.80 / 70.7 -> 98.99% / 73.9%, all of it in the one book that has such a border.

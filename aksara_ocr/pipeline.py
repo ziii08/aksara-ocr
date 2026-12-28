@@ -6,6 +6,7 @@ run_pipeline(), so benchmark numbers describe what users get."""
 from __future__ import annotations
 
 import base64
+import unicodedata
 from threading import Lock
 
 import cv2
@@ -28,6 +29,7 @@ SUNDA_SPACE_GAP = 0.35   # gap between chunks >= this * line height -> word spac
 DEFAULT_PREP = ("focus", "frame", "dots", "light")
 PER_LINE_SCRIPT = True  # script "auto": a line may go to the other model (mix_scripts)
 PER_LINE_MARGIN = 0.15  # ... when that model is this much more confident
+MIN_EXTRA_LETTERS = 3   # ... and a line only that model kept is added if it has this many letters
 ORTHO_DECODE = True     # re-read lines whose greedy reading cannot be written (decode.constrained_beam)
 DEFAULT_MODE = "auto"    # whole line at once; only very long lines are cut (see split_long_line)
 DOT_LIMIT = 4.0          # isolated dots per 1000 px that mark a dotted background
@@ -800,6 +802,11 @@ def decode_image(data_url: str) -> np.ndarray:
     return cv2.imdecode(raw, cv2.IMREAD_GRAYSCALE)
 
 
+def _letters(text: str) -> int:
+    """Base letters in a reading, without marks, digits, punctuation and letters joined below another."""
+    return sum(unicodedata.category(c) == "Lo" and text[i - 1:i] != "\uA9C0" for i, c in enumerate(text))
+
+
 def mix_scripts(main: dict, other: dict) -> dict:
     """Pages that mix the scripts (a Sundanese caption under Javanese text, bilingual signs): the page
     goes to the more confident model, and a line goes to the other model when that model reads it
@@ -816,7 +823,9 @@ def mix_scripts(main: dict, other: dict) -> dict:
         else:
             lines.append({**line, "script": main["script"]})
     # lines the main model's filters dropped but the other model kept with confidence
-    extra = [{**line, "script": other["script"]} for line in by_box.values() if line["text"] and line["conf"] >= 0.75]
+    # (a shorter one is nearly always a scrap of Latin text or a picture)
+    extra = [{**line, "script": other["script"]} for line in by_box.values()
+             if line["conf"] >= 0.75 and _letters(line["text"]) >= MIN_EXTRA_LETTERS]
     if not switched and not extra:
         return main
     lines = sorted(lines + extra, key=lambda l: l["box"][1])
