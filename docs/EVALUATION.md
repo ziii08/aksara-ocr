@@ -105,3 +105,32 @@ A to B on unseen fonts: Jawa +0.06 (95% interval over images -1.02..+1.07), Sund
 its four unseen fonts are one family). Restyling adds nothing, so it stays off. The unseen Javanese fonts were held
 back by the page pipeline, not by the model: with the two fixes for lost and split lines V2.5 itself goes from 84.67
 to 88.66 on them (another set of 80 images). The runs above were made before those fixes.
+
+## V2.8 Sunda (released)
+
+V2.5 weights, 15 epochs at LR 2e-4 on 90,000 rendered lines, 19,304 of them in the converted fonts; the best checkpoint
+is about epoch 6. Chars correct / images or lines exact, in percent:
+
+| | V2.5 | V2.8 |
+|---|---:|---:|
+| NusaAksara, 823 lines (report only) | 95.85 / 57.8 | 96.07 / 59.1 |
+| stress test, all fonts, 193 images | 89.64 / 56.5 | 97.82 / 76.2 |
+| - fonts V2.5 was trained on, 109 | 97.83 / 78.0 | 97.02 / 78.0 |
+| - converted fonts, new in the training, 44 | 64.79 / 13.6 | 98.86 / 77.3 |
+| - fonts neither was trained on, 40 | 97.54 / 45.0 | 99.01 / 70.0 |
+| long lines cut in parts (`eval/space_bench.py`), exact of 80 | 44 | 54 |
+
+NusaAksara with the same script filter: +0.24 points (95% interval by document +0.01..+0.46). The stress test ran with
+`--mode auto --prep focus,frame,dots,light --varied --per-font 1 --seed 228`, each set
+with its own script filter. The loss on the fonts V2.5 knew comes from the new filter, not from the model: with the filter
+of V2.5 the new model reads 97.93% there. The new filter drops one short image and one paragraph line, both in Carangcang
+Tihang.
+
+**Script filter.** Its training had used every font, also those that draw boxes, so boxes counted as aksara. Without them,
+on 500 new Latin and 500 new aksara lines per script: Latin lines dropped, Jawa 87 -> 95%, Sunda 76 (V2.5) -> 95% (V2.8);
+aksara lines kept 99% (Jawa) and 98-99% (Sunda). Compared with the V2.5 filter it costs
+0.06 (Jawa) and 0.02 (Sunda) points on NusaAksara; the Javanese stress test goes from 95.31 to 95.40% (382 images).
+
+The Javanese threshold (`--keep jawa=0.999`) was raised from 0.995 after both the synthetic lines (98.0% of the aksara
+kept, 99.0% after) and the NusaAksara report (90.92%, 91.01% after) had been seen, so that Javanese figure is not fully
+independent of the test set.

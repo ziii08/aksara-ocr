@@ -40,7 +40,7 @@ body:
     attributes:
       label: Model set and version
       description: "From Lens' model menu or `python -m aksara_ocr --list-sets`, and the git commit."
-      placeholder: "v2.5, commit abc1234"
+      placeholder: "v2.8, commit abc1234"
   - type: dropdown
     id: source
     attributes:

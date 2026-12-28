@@ -3,4 +3,4 @@
     from aksara_ocr.pipeline import ocr_image
 """
 
-__version__ = "2.5.0"
+__version__ = "2.8.0"

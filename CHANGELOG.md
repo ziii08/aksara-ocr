@@ -6,6 +6,15 @@ versions follow [Semantic Versioning](https://semver.org/) for the code and the 
 
 ## [Unreleased]
 
+## [2.8.0] - 2026-12-28
+
+### Models
+- New Sundanese model V2.8: NusaAksara 95.85 / 57.8 -> 96.07% / 59.1%, typefaces it was not trained on 97.5 -> 99.0%,
+  the converted fonts 65 -> 99% (docs/EVALUATION.md). The Javanese model is still that of V2.5.
+- The set has its own script filter. It drops about 95% of Latin lines (V2.5: Jawa 87%, Sunda 76%), such as menus and
+  captions on photos. The price is a real line now and then: Sundanese fonts V2.5 already knew go from 97.8 to 97.0%.
+- `tools/fetch_models.py` downloads V2.8 by default; `--set v2.5` still works.
+
 ### Added
 - `tools/convert_legacy_fonts.py`: 10 Javanese and 5 Sundanese fonts that were skipped because they draw boxes for
   Unicode text do hold aksara, on Latin key positions. The tool makes Unicode copies the generator can use:
@@ -49,6 +58,7 @@ versions follow [Semantic Versioning](https://semver.org/) for the code and the 
 - `tools/review_page.py`: the places the first reviewer could not decide, one card at a time on a phone.
 
 ### Fixed
+- `tools/train_script_filter.py` no longer trains on fonts that draw boxes as if they were aksara.
 - Whole lines no longer disappear from a page: a line read with low confidence next to good ones was removed as
   noise even when it was as tall as they are. Only thin strips are removed now.
 - Stencil typefaces are no longer cut into several lines through the gaps in their strokes. With both fixes V2.5
@@ -100,5 +110,6 @@ The V2.5 model weights are published with this release under Apache-2.0.
 
 \* with the V2.4 page pipeline.
 
-[Unreleased]: https://github.com/ziii08/aksara-ocr/compare/v2.5.0...HEAD
+[Unreleased]: https://github.com/ziii08/aksara-ocr/compare/v2.8.0...HEAD
+[2.8.0]: https://github.com/ziii08/aksara-ocr/compare/v2.5.0...v2.8.0
 [2.5.0]: https://github.com/ziii08/aksara-ocr/releases/tag/v2.5.0
