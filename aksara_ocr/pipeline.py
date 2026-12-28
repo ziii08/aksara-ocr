@@ -632,16 +632,28 @@ def remove_specks(line: np.ndarray, k: float = 0.0025) -> np.ndarray:
     return out
 
 
+LIGHT_KERNEL = 31  # px; larger closings run on a copy reduced to about this kernel
+
+
 def flatten_light(gray: np.ndarray) -> np.ndarray:
     """Divide out uneven lighting (phone photos: shadows, gradients) so one global Otsu
     threshold works across the whole image. Background is estimated with a large
     closing (dark text on light) / opening (light text on dark) and blur."""
     h, w = gray.shape
     k = max(15, (min(h, w) // 8) | 1)
-    kernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (k, k))
     bright = bright_background(gray)
     g = gray if bright else 255 - gray
-    bg = cv2.GaussianBlur(cv2.morphologyEx(g, cv2.MORPH_CLOSE, kernel), (0, 0), k / 4)
+    # on a big photo the background is estimated on a reduced copy: a 200 px kernel is slow. Reduced by the
+    # maximum of each cell, which is what the closing starts with; averaging would mix in the ink.
+    f = max(1, k // LIGHT_KERNEL)
+    small = g
+    if f > 1:
+        small = cv2.resize(cv2.dilate(g, np.ones((f, f), np.uint8)), (w // f, h // f), interpolation=cv2.INTER_NEAREST)
+    k = (k // f) | 1
+    kernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (k, k))
+    bg = cv2.GaussianBlur(cv2.morphologyEx(small, cv2.MORPH_CLOSE, kernel), (0, 0), k / 4)
+    if f > 1:
+        bg = cv2.resize(bg, (w, h), interpolation=cv2.INTER_LINEAR)
     flat = np.clip(g.astype(np.float32) / np.maximum(bg.astype(np.float32), 1) * 255, 0, 255).astype(np.uint8)
     return flat if bright else 255 - flat
 
@@ -678,6 +690,12 @@ def find_lines(gray: np.ndarray, mode: str) -> list[tuple[int, int]]:
     return drop_thin_strips(gray, split_stacked_lines(gray, split_at_gaps(gray, spans_y)))
 
 
+def clean_page(gray: np.ndarray, mode: str, prep: tuple[str, ...]) -> tuple[tuple, list[tuple[int, int]]]:
+    """The cleaned image (see prepare) and the row spans of its lines; the same for every script."""
+    page = prepare(gray, prep)
+    return page, find_lines(page[0], mode)
+
+
 def seam_has_space(ocr: OCR, line: np.ndarray, left: int, right: int) -> bool:
     """Is there a word space between two chunks of a line (Sunda)? Cuts are placed in the widest
     gaps, i.e. mostly word spaces, and once cut the model cannot see the space. Read the line
@@ -698,11 +716,11 @@ def seam_has_space(ocr: OCR, line: np.ndarray, left: int, right: int) -> bool:
 
 
 def run_pipeline(gray: np.ndarray, script: str, set_key: str, mode: str, debug: bool,
-                 prep: tuple[str, ...] = (), only_aksara: bool = True) -> dict:
-    gray, fx, fy, dotted = prepare(gray, prep)
+                 prep: tuple[str, ...] = (), only_aksara: bool = True, page: tuple | None = None) -> dict:
+    """page = clean_page(gray, mode, prep) when it is already known (both scripts read the same page)."""
+    (gray, fx, fy, dotted), spans_y = page or clean_page(gray, mode, prep)
     ocr = get_model(set_key, script)
     lines_out, all_lines_text = [], []
-    spans_y = find_lines(gray, mode)
     for (y0, y1) in spans_y:
         line = gray[y0:y1, :]
         if dotted:  # what is left of a dotted background; on clean images this would eat real marks
@@ -854,7 +872,8 @@ def ocr_image(gray: np.ndarray, script: str = "auto", set_key: str | None = None
     if not scripts:
         raise ValueError(f"model set {set_key!r} not found (see models/README.md)")
     if script == "auto":
-        cands = [run_pipeline(gray, s, set_key, mode, debug, prep, only_aksara) for s in ("jawa", "sunda") if s in scripts]
+        page = clean_page(gray, mode, prep)
+        cands = [run_pipeline(gray, s, set_key, mode, debug, prep, only_aksara, page) for s in ("jawa", "sunda") if s in scripts]
         res = max(cands, key=lambda r: r["conf"])
         res["auto"] = {r["script"]: r["conf"] for r in cands}
         if PER_LINE_SCRIPT and len(cands) == 2:

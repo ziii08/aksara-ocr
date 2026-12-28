@@ -13,6 +13,10 @@ versions follow [Semantic Versioning](https://semver.org/) for the code and the 
 - `tools/make_font_variants.py`: copies of the Sundanese fonts with the second printed shape of ja, which V2.8 reads as
   za in 142 of 161 cases. For the next training; the released models are unchanged.
 
+### Changed
+- Page cleanup runs once instead of once per script, and the lighting of big photos is estimated on a reduced copy:
+  phone photos take about 40% less time. Readings: 8 of 685 synthetic pages change (Jawa 94.44 -> 94.45%), no photo does.
+
 ### Fixed
 - Automatic script choice: a line that only the less confident model kept needs at least 3 letters. A scrap of a Latin
   caption no longer turns up as Javanese on a Sundanese page.
