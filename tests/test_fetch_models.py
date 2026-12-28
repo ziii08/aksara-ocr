@@ -1,14 +1,12 @@
-"""tools/fetch_models.py against a local server that drops connections."""
+"""aksara_ocr.download against a local server that drops connections."""
 import hashlib
 import http.server
-import sys
 import threading
-from pathlib import Path
 
 import pytest
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
-import fetch_models as fm  # noqa: E402
+import aksara_ocr.download as fm
+from aksara_ocr import models
 
 DATA = bytes(range(256)) * 2000
 
@@ -46,7 +44,6 @@ def server(monkeypatch, tmp_path):
     real = fm.download
     monkeypatch.setattr(fm, "download", lambda url, part: real(f"http://127.0.0.1:{srv.server_port}/f", part))
     monkeypatch.setattr(fm, "PAUSE", 0)
-    monkeypatch.setattr(fm, "ROOT", tmp_path)
     yield state
     srv.shutdown()
 
@@ -91,3 +88,23 @@ def test_missing_file_is_not_retried(server, tmp_path):
 def test_wrong_checksum_is_deleted(server, tmp_path):
     assert not get(tmp_path, "0" * 64)
     assert list(tmp_path.iterdir()) == []
+
+
+def test_a_set_lands_where_the_package_looks(server, tmp_path, monkeypatch):
+    monkeypatch.setattr(models, "ROOT", tmp_path / "site-packages")  # installed: no pyproject.toml beside it
+    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
+    monkeypatch.delenv("AKSARA_MODELS", raising=False)
+    monkeypatch.setattr(models.os, "name", "posix")
+    monkeypatch.chdir(tmp_path)
+    digest = hashlib.sha256(DATA).hexdigest()
+    names = ("aksara_jawa_ocr.tflite", "labels_jawa.json")
+    monkeypatch.setitem(fm.RELEASES, "t", {"tag": "t", "info": {"label": "T"}, "files": dict.fromkeys(names, digest)})
+    models.model_sets.cache_clear()
+    try:
+        assert models.model_sets() == {}
+        assert fm.fetch_set("t")
+        found = models.model_sets()["t"]
+        assert found["path"] == tmp_path / "cache" / "aksara-ocr" / "models" / "t"
+        assert (found["label"], found["scripts"]) == ("T", ["jawa"])
+    finally:
+        models.model_sets.cache_clear()

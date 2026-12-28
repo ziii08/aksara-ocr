@@ -7,6 +7,8 @@ versions follow [Semantic Versioning](https://semver.org/) for the code and the 
 ## [Unreleased]
 
 ### Added
+- The package works without the repository: `aksara-ocr photo.jpg` downloads the models on the first run (11 MB, to the
+  user cache), `aksara-ocr --download` does only that. `tools/fetch_models.py` still fills `models/` in a checkout.
 - `tools/make_font_variants.py`: copies of the Sundanese fonts with the second printed shape of ja, which V2.8 reads as
   za in 142 of 161 cases. For the next training; the released models are unchanged.
 

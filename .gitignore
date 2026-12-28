@@ -48,3 +48,5 @@ tf_cache_*
 
 # local caches of the data tools (Wikisource dumps, page scans, line crops)
 .cache/
+build/
+dist/

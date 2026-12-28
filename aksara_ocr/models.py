@@ -1,6 +1,7 @@
 """Model sets: folders holding aksara_<script>_ocr.tflite + labels_<script>.json for one or both
-scripts. They are looked up in $AKSARA_MODELS (os.pathsep-separated) or else <repo>/models/.
-(and ./models when run from elsewhere). An optional info.json in a set folder gives {"label": "...", "default": true, "order": 0}.
+scripts. They are looked up in $AKSARA_MODELS (os.pathsep-separated) or else <repo>/models/ (an
+installed package: the user cache, see data_home) and ./models.
+An optional info.json in a set folder gives {"label": "...", "default": true, "order": 0}.
 A set folder may also carry script_filter.json trained for its models (see script_filter.py)."""
 from __future__ import annotations
 
@@ -16,11 +17,20 @@ SCRIPTS = ("jawa", "sunda")
 _models: dict[tuple[str, str], OCR] = {}
 
 
+def data_home() -> Path:
+    """Where downloads go: the repository when run from a checkout, else a folder in the user's cache."""
+    if (ROOT / "pyproject.toml").exists():
+        return ROOT
+    if os.name == "nt" and os.environ.get("LOCALAPPDATA"):
+        return Path(os.environ["LOCALAPPDATA"]) / "aksara-ocr"
+    return Path(os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache") / "aksara-ocr"
+
+
 def model_dirs() -> list[Path]:
     env = os.environ.get("AKSARA_MODELS")
     if env:
         return [Path(p) for p in env.split(os.pathsep) if p]
-    return list(dict.fromkeys([ROOT / "models", Path.cwd() / "models"]))
+    return list(dict.fromkeys([data_home() / "models", Path.cwd() / "models"]))
 
 
 @lru_cache(maxsize=1)
@@ -50,7 +60,8 @@ def available_sets_map() -> dict[str, list[str]]:
 def default_set() -> str:
     sets = model_sets()
     if not sets:
-        raise FileNotFoundError(f"no model sets in {', '.join(map(str, model_dirs()))}: run tools/fetch_models.py")
+        raise FileNotFoundError(f"no model sets in {', '.join(map(str, model_dirs()))}: "
+                                "run `aksara-ocr --download` (from a checkout: tools/fetch_models.py)")
     return next(iter(sets))
 
 

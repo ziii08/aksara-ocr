@@ -1,4 +1,6 @@
-"""Command line OCR:  python -m aksara_ocr IMAGE [IMAGE ...] [--script auto|jawa|sunda] [--json]"""
+"""Command line OCR:  aksara-ocr IMAGE [IMAGE ...] [--script auto|jawa|sunda] [--json]
+
+`python -m aksara_ocr` is the same. The first run downloads the models when there are none."""
 from __future__ import annotations
 
 import argparse
@@ -7,19 +9,25 @@ import sys
 
 import cv2
 
-from . import pipeline
+from . import download, pipeline
 from .models import available_sets, default_set
 
 
 def main(argv: list[str] | None = None) -> int:
-    ap = argparse.ArgumentParser(prog="python -m aksara_ocr", description="Read Javanese / Sundanese script in images.")
+    ap = argparse.ArgumentParser(prog="aksara-ocr", description="Read Javanese / Sundanese script in images.")
     ap.add_argument("images", nargs="*", help="image files (photo, screenshot, scan)")
     ap.add_argument("--script", default="auto", choices=["auto", "jawa", "sunda"])
     ap.add_argument("--set", default=None, help="model set (see --list-sets)")
     ap.add_argument("--all-text", action="store_true", help="keep lines that look like Latin/other text")
     ap.add_argument("--json", action="store_true", help="print the full result (lines, boxes, confidences) as JSON")
     ap.add_argument("--list-sets", action="store_true", help="list the model sets found and exit")
+    ap.add_argument("--download", action="store_true", help="download the released models (11 MB) and exit if no image is given")
     a = ap.parse_args(argv)
+    if a.download or (a.images and not available_sets()):
+        if not download.fetch_set():
+            return 1
+        if not a.images and not a.list_sets:
+            return 0
     if a.list_sets:
         for s in available_sets():
             print(f"{s['key']:16} {'/'.join(s['scripts']):11} {s['label']}")

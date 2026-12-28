@@ -19,11 +19,17 @@ baris Jawa: 91,0% / 24,7%. Label Sunda sering tidak menulis tanda baca yang terc
 ## Mulai cepat
 
 ```bash
+pip install "git+https://github.com/ziii08/aksara-ocr"
+aksara-ocr foto.jpg              # cetak teksnya; --script jawa|sunda, --json untuk kotak per baris
+```
+
+Saat pertama dijalankan, model V2.8 (11 MB) diunduh ke folder cache. Untuk aplikasi web, training, dan evaluasi,
+ambil repo-nya:
+
+```bash
 git clone https://github.com/ziii08/aksara-ocr.git && cd aksara-ocr
 pip install -e .
-python tools/fetch_models.py     # model V2.8 -> models/v2.8/
-
-python -m aksara_ocr foto.jpg    # cetak teksnya; --script jawa|sunda, --json untuk kotak per baris
+python tools/fetch_models.py     # model -> models/v2.8/
 python lens/server.py            # Aksara Lens di http://127.0.0.1:8765 (--tailscale untuk dibuka dari HP)
 ```
 

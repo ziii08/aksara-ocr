@@ -19,4 +19,4 @@ on GitHub. Describe the problem, how to reproduce it and the impact. You will ge
 - With `--log`, Lens stores every uploaded image under `outputs/lens_log/` on the machine running it.
 - "Simpan koreksi" stores that one image and its corrected text under `outputs/lens_corrections/`.
 - Model files are loaded with the TFLite runtime; only load model sets you trust, and check
-  downloads against the SHA-256 in `tools/fetch_models.py` (the script does this).
+  downloads against the SHA-256 in `aksara_ocr/download.py` (the script does this).

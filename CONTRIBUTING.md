@@ -80,4 +80,4 @@ numbers from docs/EVALUATION.md.
 ## Releases
 
 Maintainers tag `vX.Y.Z` on `main`, move the `Unreleased` section of CHANGELOG.md under the new
-version, and attach model files to the GitHub release with their SHA-256 in `tools/fetch_models.py`.
+version, and attach model files to the GitHub release with their SHA-256 in `aksara_ocr/download.py`.
