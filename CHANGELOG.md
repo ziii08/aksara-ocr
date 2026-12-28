@@ -6,6 +6,9 @@ versions follow [Semantic Versioning](https://semver.org/) for the code and the 
 
 ## [Unreleased]
 
+### Fixed
+- `tools/fetch_models.py` retries an interrupted download and goes on where it stopped, also in a later run.
+
 ## [2.8.0] - 2026-12-28
 
 ### Models

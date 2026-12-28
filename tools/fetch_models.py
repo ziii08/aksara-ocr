@@ -6,18 +6,23 @@
     python tools/fetch_models.py --checkpoints         # Keras weights to fine-tune -> checkpoints/v2.8/
 
 Every file is checked against the SHA-256 below; a mismatch is deleted and reported.
+An interrupted download is retried and goes on where it stopped, also in a later run.
 """
 from __future__ import annotations
 
 import argparse
 import hashlib
+import http.client
 import json
 import sys
+import time
+import urllib.error
 import urllib.request
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 REPO = "ziii08/aksara-ocr"
+ATTEMPTS, PAUSE = 5, 2  # tries per file, seconds before the next one (times the try number)
 RELEASES = {
     # V2.8 trained only Sunda; its Javanese model is the one of V2.5
     "v2.8": {
@@ -67,6 +72,23 @@ def sha256(path: Path) -> str:
     return h.hexdigest()
 
 
+def download(url: str, part: Path) -> None:
+    """Download to `part`, continuing after the bytes it already has when the server allows it."""
+    have = part.stat().st_size if part.exists() else 0
+    headers = {"User-Agent": "aksara-ocr"}
+    if have:
+        headers["Range"] = f"bytes={have}-"
+    with urllib.request.urlopen(urllib.request.Request(url, headers=headers), timeout=60) as r:
+        left = r.headers.get("Content-Length")
+        with part.open("ab" if have and r.status == 206 else "wb") as f:
+            got = 0
+            while block := r.read(1 << 16):
+                f.write(block)
+                got += len(block)
+    if left is not None and got < int(left):  # a closed connection ends read() without an error
+        raise ConnectionError(f"{got} of {left} bytes")
+
+
 def fetch(tag: str, name: str, digest: str, dest: Path) -> bool:
     if dest.exists() and sha256(dest) == digest:
         print(f"ok       {dest.relative_to(ROOT)}")
@@ -75,10 +97,22 @@ def fetch(tag: str, name: str, digest: str, dest: Path) -> bool:
     dest.parent.mkdir(parents=True, exist_ok=True)
     tmp = dest.with_suffix(dest.suffix + ".part")
     print(f"download {url}")
-    with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "aksara-ocr"}), timeout=60) as r, \
-            tmp.open("wb") as f:
-        while block := r.read(1 << 20):
-            f.write(block)
+    for attempt in range(1, ATTEMPTS + 1):
+        try:
+            download(url, tmp)
+            break
+        except urllib.error.HTTPError as e:
+            if e.code == 416:  # the .part file is already complete (or too long: the checksum tells)
+                break
+            if e.code < 500 or attempt == ATTEMPTS:
+                raise
+            reason = e
+        except (OSError, http.client.HTTPException) as e:  # dropped connection, timeout, broken TLS record
+            if attempt == ATTEMPTS:
+                raise
+            reason = e
+        print(f"interrupted ({reason}); retry {attempt} of {ATTEMPTS - 1}", file=sys.stderr)
+        time.sleep(PAUSE * attempt)
     if sha256(tmp) != digest:
         tmp.unlink()
         print(f"CHECKSUM MISMATCH for {name}: deleted", file=sys.stderr)
