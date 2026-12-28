@@ -42,6 +42,19 @@ jobs:
       - name: Training text follows the writing rules
         run: python tools/lint_labels.py
 
+  package:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - run: pip install build twine && python -m build && twine check --strict dist/*
+      - name: The wheel works outside the repository
+        run: |
+          python -m venv /tmp/v && /tmp/v/bin/pip install -q dist/*.whl
+          cd /tmp && /tmp/v/bin/aksara-ocr --download --list-sets | grep v2
+
   commits:
     # Dependabot cannot add a sign-off; its pull requests are checked by the other jobs.
     if: github.event_name == 'pull_request' && github.event.pull_request.user.login != 'dependabot[bot]'
