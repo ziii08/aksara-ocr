@@ -18,16 +18,13 @@ ROOT = HERE.parent
 sys.path.insert(0, str(ROOT))
 from aksara_ocr.models import default_set, model_sets  # noqa: E402
 
-REPO = "https://github.com/ziii08/aksara-ocr"
 DOWNLOAD_MB = 35  # runtime 22 MB compressed, models 11 MB
 # settings that only make sense on the developer's machine
 HIDE = (".ctl:has(> :is(#modelSet, #compareSet, #mode, #prep)), #debugBtn, .saverow { display: none !important }")
-NOTE = f"""<div class="note"><span id="loading">Memuat…</span>
-  <a href="{REPO}" target="_blank" rel="noopener">Tentang &amp; kode sumber</a></div>"""
+NOTE = '<div class="note"><span id="loading">Memuat…</span></div>'
 STYLE = """<style>
-  .note { display: flex; flex-wrap: wrap; gap: 4px 14px; padding: 6px 14px; font-size: 12px; color: var(--muted);
+  .note { padding: 6px 14px; font-size: 12px; color: var(--muted);
     background: var(--panel); border-bottom: 1px solid var(--line); }
-  .note a { color: var(--accent); }
   .note .bad { color: var(--bad); }
   .app { grid-template-rows: auto auto 1fr; }
   """ + HIDE + "\n</style>"

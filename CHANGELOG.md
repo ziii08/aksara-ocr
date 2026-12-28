@@ -31,6 +31,7 @@ versions follow [Semantic Versioning](https://semver.org/) for the code and the 
 - `web/`: up to four lines are read at the same time, images are not hashed again and again, and the check whether a line
   can be written looks only at its end. In Chrome on a laptop two photos of small pages take 2.2 and 2.6 instead of 7.0
   and 7.6 s, three other images 1.6 to 3.1 instead of 2.5 to 5.6 s, with the same text.
+- `web/`: the page no longer shows a link to the source code; the README of the Space still has it.
 - The photo around a small page is read as well only when it holds at least half as much detail as the page.
 
 ## [2.9.1] - 2026-12-28
