@@ -658,6 +658,41 @@ def flatten_light(gray: np.ndarray) -> np.ndarray:
     return flat if bright else 255 - flat
 
 
+PAGE_MIN = 200  # px; a smaller image is a cut-out line, whose letters may fill a side
+WEDGE, WEDGE_DEPTH = 0.25, 0.35  # shares of the image: shortest wedge along a side, deepest into the page
+
+
+def _dark_from_side(mask: np.ndarray) -> np.ndarray:
+    """Ink that runs from the left side into the image, where it does so along a good part of that side."""
+    h, w = mask.shape
+    depth = np.where(mask.all(axis=1), w, np.argmin(mask, axis=1))  # ink pixels from the side, per row
+    edges = np.flatnonzero(np.diff(np.concatenate([[0], (depth > 0).astype(np.int8), [0]])))
+    long = np.zeros(h, bool)
+    for a, b in zip(edges[::2], edges[1::2]):
+        long[a:b] = b - a >= WEDGE * h
+    depth = np.where(long & (depth <= WEDGE_DEPTH * w), depth, 0)
+    return np.arange(w)[None, :] < depth[:, None]
+
+
+def clear_wedges(gray: np.ndarray) -> np.ndarray:
+    """A page photographed at a slight angle keeps a dark wedge of the table along its sides after the
+    crop to the page, and an area drawn by hand often has table all around. That is ink in every row,
+    so no gap between lines is empty and they merge into one. Runs on the evenly lit image, where a
+    shadow is paper again and only the table is dark; what is dark from a side inwards becomes paper."""
+    h, w = gray.shape
+    if min(h, w) < PAGE_MIN:
+        return gray
+    m = _ink_mask(gray)
+    dark = _dark_from_side(m) | _dark_from_side(m[:, ::-1])[:, ::-1] | _dark_from_side(m.T).T \
+        | _dark_from_side(m[::-1].T).T[::-1]
+    if not dark.any():
+        return gray
+    rim = 2 * max(1, min(h, w) // 300) + 1  # its blurred edge
+    out = gray.copy()
+    out[cv2.dilate(dark.astype(np.uint8), np.ones((rim, rim), np.uint8)) > 0] = 255 if bright_background(gray) else 0
+    return out
+
+
 def prepare(gray: np.ndarray, prep: tuple[str, ...]) -> tuple[np.ndarray, int, int, bool]:
     """Whole-image cleanup. Returns (image, x offset, y offset of the kept part, dotted background)."""
     fx = fy = 0
@@ -671,6 +706,8 @@ def prepare(gray: np.ndarray, prep: tuple[str, ...]) -> tuple[np.ndarray, int, i
         gray = remove_dots(gray)
     if "light" in prep:
         gray = flatten_light(gray)
+    if "frame" in prep:
+        gray = clear_wedges(gray)
     return gray, fx, fy, dotted
 
 
@@ -682,18 +719,101 @@ def noise_lines(lines: list[dict]) -> list[bool]:
     return [l["conf"] < JUNK_CONF and l["box"][3] < JUNK_HEIGHT * tall for l in lines]
 
 
+def settle_marks(gray: np.ndarray, spans: list[tuple[int, int]]) -> list[tuple[int, int]]:
+    """Give every mark above or below the letters to the line it is nearest to. A level line can have
+    an empty row between its letters and their marks, and the cut then fell there: the marks were lost
+    or went to the next line. Where marks of two lines share rows, that cut stays as it is."""
+    mask = segmentation_mask(gray)
+    _, _, st, _ = cv2.connectedComponentsWithStats(mask.astype(np.uint8), 8)
+    bodies = []
+    for i, (a, b) in enumerate(spans):
+        if i + 1 < len(spans):
+            b = max(a + 1, min(b, spans[i + 1][0]))  # the padding of close lines overlaps
+        row = mask[a:b].sum(axis=1)
+        rows = np.flatnonzero(row >= 0.35 * row.max()) if row.any() else np.array([0, b - a - 1])
+        bodies.append((a + int(rows[0]), a + int(rows[-1]) + 1))
+    # first row of the marks above each line's letters, last row of those below
+    first, last = [a for a, _ in bodies], [b for _, b in bodies]
+    for x, y, w, h, area in st[1:]:
+        near, line = 1e9, None
+        for i, (a, b) in enumerate(bodies):
+            tall = b - a
+            if area < max(12, 0.004 * tall * tall) or h > 0.6 * tall or w > 1.5 * tall:
+                continue
+            if y + h <= a and y >= a - 0.7 * tall:
+                ink = np.flatnonzero(mask[y + h:b, x:x + w].any(axis=1))
+                gap = int(ink[0]) if ink.size else 1e9
+            elif y >= b and y + h <= b + 0.7 * tall:
+                ink = np.flatnonzero(mask[a:y, x:x + w].any(axis=1))
+                gap = y - a - 1 - int(ink[-1]) if ink.size else 1e9
+            else:
+                continue
+            if gap < min(near, 0.35 * tall):
+                near, line = gap, i
+        if line is not None:
+            first[line], last[line] = min(first[line], int(y)), max(last[line], int(y + h))
+    out = [[a, b] for a, b in spans]
+    for i in range(len(spans)):
+        above = last[i - 1] if i else 0
+        below = first[i + 1] if i + 1 < len(spans) else gray.shape[0]
+        if above <= first[i]:
+            out[i][0] = max(min(out[i][0], first[i] - 4), above)
+        if last[i] <= below:
+            out[i][1] = min(max(out[i][1], last[i] + 4), below)
+    return [(int(a), int(b)) for a, b in out]
+
+
 def find_lines(gray: np.ndarray, mode: str) -> list[tuple[int, int]]:
     """Row spans of the text lines."""
     if mode != "auto":
         return lines_with_boxes(gray)
     spans_y = lines_with_boxes(gray, min_lh=5)
-    return drop_thin_strips(gray, split_stacked_lines(gray, split_at_gaps(gray, spans_y)))
+    return settle_marks(gray, drop_thin_strips(gray, split_stacked_lines(gray, split_at_gaps(gray, spans_y))))
 
 
-def clean_page(gray: np.ndarray, mode: str, prep: tuple[str, ...]) -> tuple[tuple, list[tuple[int, int]]]:
-    """The cleaned image (see prepare) and the row spans of its lines; the same for every script."""
-    page = prepare(gray, prep)
-    return page, find_lines(page[0], mode)
+MAX_TILT, MIN_TILT, TILT_GAIN = 6.0, 0.75, 1.15  # degrees, degrees, how much sharper the rows must get
+
+
+def page_tilt(gray: np.ndarray) -> float:
+    """Angle in degrees by which the text lines fall to the right, 0 when turning would not help. At the
+    right angle the rows of text and the gaps between them differ the most."""
+    if min(gray.shape) < PAGE_MIN:
+        return 0.0
+    f = min(1.0, 600 / max(gray.shape))
+    ink = cv2.resize(_ink_mask(gray).astype(np.float32), None, fx=f, fy=f, interpolation=cv2.INTER_AREA)
+    h, w = ink.shape
+
+    def sharpness(angle: float) -> float:
+        m = cv2.getRotationMatrix2D((w / 2, h / 2), angle, 1.0)
+        return float((np.diff(cv2.warpAffine(ink, m, (w, h)).sum(axis=1)) ** 2).sum())
+    level = sharpness(0.0)
+    best = max(np.arange(-MAX_TILT, MAX_TILT + 0.1, 0.5), key=sharpness)
+    best = max(best + np.array([-0.25, 0.0, 0.25]), key=sharpness)
+    return float(best) if abs(best) >= MIN_TILT and sharpness(best) >= TILT_GAIN * level else 0.0
+
+
+def straighten(gray: np.ndarray) -> tuple[np.ndarray, np.ndarray | None]:
+    """The page turned so that its lines are level, and the matrix that takes points back (None: not turned)."""
+    angle = page_tilt(gray)
+    if not angle:
+        return gray, None
+    h, w = gray.shape
+    m = cv2.getRotationMatrix2D((w / 2, h / 2), angle, 1.0)
+    c, s = abs(m[0, 0]), abs(m[0, 1])
+    nw, nh = int(np.ceil(w * c + h * s)), int(np.ceil(h * c + w * s))
+    m[:, 2] += (nw - w) / 2, (nh - h) / 2
+    paper = 255 if bright_background(gray) else 0
+    return cv2.warpAffine(gray, m, (nw, nh), flags=cv2.INTER_CUBIC, borderValue=paper), cv2.invertAffineTransform(m)
+
+
+def clean_page(gray: np.ndarray, mode: str, prep: tuple[str, ...]) -> tuple[tuple, list[tuple[int, int]], np.ndarray | None]:
+    """The cleaned image (see prepare), the row spans of its lines, and the way back to the image that
+    came in if the page was turned; the same for every script."""
+    page, back = prepare(gray, prep), None
+    if mode == "auto":
+        level, back = straighten(page[0])
+        page = (level, *page[1:])
+    return page, find_lines(page[0], mode), back
 
 
 def seam_has_space(ocr: OCR, line: np.ndarray, left: int, right: int) -> bool:
@@ -718,7 +838,7 @@ def seam_has_space(ocr: OCR, line: np.ndarray, left: int, right: int) -> bool:
 def run_pipeline(gray: np.ndarray, script: str, set_key: str, mode: str, debug: bool,
                  prep: tuple[str, ...] = (), only_aksara: bool = True, page: tuple | None = None) -> dict:
     """page = clean_page(gray, mode, prep) when it is already known (both scripts read the same page)."""
-    (gray, fx, fy, dotted), spans_y = page or clean_page(gray, mode, prep)
+    (gray, fx, fy, dotted), spans_y, back = page or clean_page(gray, mode, prep)
     ocr = get_model(set_key, script)
     lines_out, all_lines_text = [], []
     for (y0, y1) in spans_y:
@@ -800,6 +920,9 @@ def run_pipeline(gray: np.ndarray, script: str, set_key: str, mode: str, debug: 
         line.pop("_n", None)
         for b in [line["box"]] + [c["box"] for c in line["chunks"]] + [c["ink"] for c in line["chunks"] if "ink" in c] \
                 + [c["box"] for c in line.get("cells", [])]:
+            if back is not None:  # an upright box around the same centre
+                x, y = back @ (b[0] + b[2] / 2, b[1] + b[3] / 2, 1.0)
+                b[0], b[1] = float(x - b[2] / 2), float(y - b[3] / 2)
             b[0] += fx
             b[1] += fy
     return {"script": script, "text": "\n".join(t for t in all_lines_text if t), "lines": lines_out,

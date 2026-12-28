@@ -6,6 +6,13 @@ versions follow [Semantic Versioning](https://semver.org/) for the code and the 
 
 ## [Unreleased]
 
+### Fixed
+- Pages photographed at an angle. The strip of dark table left along the sides joined all lines into one, which was then
+  dropped, also inside an area drawn by hand. The strip is now removed and the page turned level (up to 6 degrees).
+  63 made-up photos of three pages, -4 to 4 degrees: 55 -> 97% of the characters, with an area 44 -> 97%.
+- Marks above or below the letters that an empty row separates from them are no longer cut off or given to the next line.
+  Other pages stay as they were: rendered pages Jawa 95.44 -> 95.63%, Sunda 99.20 -> 99.46%, NusaAksara within 0.02 points.
+
 ## [2.9.1] - 2026-12-28
 
 ### Fixed
