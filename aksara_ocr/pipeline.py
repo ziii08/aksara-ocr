@@ -738,14 +738,14 @@ def find_page(gray: np.ndarray) -> np.ndarray | None:
 
 
 def text_outside(gray: np.ndarray, corners: np.ndarray) -> bool:
-    """Is there a fair amount of fine detail, dark or light, around the page as well?"""
+    """Is there so much fine detail, dark or light, around the page that more could be written there than on it?"""
     f = min(1.0, 500 / max(gray.shape))
     small = cv2.resize(gray, None, fx=f, fy=f, interpolation=cv2.INTER_AREA)
     se = np.ones((11, 11), np.uint8)
     fine = np.maximum(cv2.morphologyEx(small, cv2.MORPH_BLACKHAT, se), cv2.morphologyEx(small, cv2.MORPH_TOPHAT, se)) > 40
     page = cv2.fillConvexPoly(np.zeros(small.shape, np.uint8), np.round(corners * f).astype(np.int32), 1)
     around = cv2.dilate(page, np.ones((17, 17), np.uint8)) == 0
-    return bool((fine & around).sum() > 0.1 * (fine & (page > 0)).sum())
+    return bool((fine & around).sum() > 0.5 * (fine & (page > 0)).sum())
 
 
 def lay_flat(gray: np.ndarray, corners: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
