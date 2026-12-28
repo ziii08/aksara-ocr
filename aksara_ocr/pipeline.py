@@ -576,6 +576,170 @@ def _past_shadows(small: np.ndarray, x: int, y: int, bw: int, bh: int) -> tuple[
     return x0, y0, x1 - x0 + 1, y1 - y0 + 1
 
 
+def _bright_panels(gray: np.ndarray, dense: bool = False) -> tuple[np.ndarray, float, float, np.ndarray, np.ndarray]:
+    """Bright areas without the dark text on them: the image at 800 px, its scale, the brightness
+    threshold, and the labels and stats of the connected areas (0 = background). dense: small close lines
+    of text, which leave no wide strip of paper, are filled in first."""
+    h, w = gray.shape
+    f = 800 / max(h, w) if max(h, w) > 800 else 1.0
+    small = cv2.resize(gray, None, fx=f, fy=f, interpolation=cv2.INTER_AREA) if f < 1 else gray
+    otsu = otsu_threshold(small)
+    bright = (small > otsu).astype(np.uint8)
+    # opening first erases thin bright strokes (UI text, timestamps) so they cannot bridge
+    # into the panel; closing then fills the holes the dark text leaves in the panel
+    k = max(5, int(min(small.shape) * 0.03) | 1)
+    se = cv2.getStructuringElement(cv2.MORPH_RECT, (k, k))
+    if dense:
+        bright = cv2.morphologyEx(bright, cv2.MORPH_CLOSE, np.ones((k // 2 | 1, k // 2 | 1), np.uint8))
+    bright = cv2.morphologyEx(cv2.morphologyEx(bright, cv2.MORPH_OPEN, se), cv2.MORPH_CLOSE, se)
+    _, lab, st, _ = cv2.connectedComponentsWithStats(bright, 8)
+    return small, f, otsu, lab, st
+
+
+PAGE_SHARE = 0.02  # smallest page, as a share of the photo
+PAGE_EDGE = 0.6  # what lies outside the edge of a page has at most this share of its brightness
+
+
+def _four_sides(hull: np.ndarray, w: int, h: int) -> list[tuple[np.ndarray, np.ndarray]] | None:
+    """The outline of a page as four sides (from, to). A page that is partly outside the photo has more: the
+    edges of the photo are left out first."""
+    def on_photo_edge(a: np.ndarray, b: np.ndarray) -> bool:
+        return any(max(abs(a[k] - v), abs(b[k] - v)) <= 3 for k, v in ((0, 0), (0, w - 1), (1, 0), (1, h - 1)))
+    for share in np.arange(0.01, 0.08, 0.005):
+        q = cv2.approxPolyDP(hull, share * cv2.arcLength(hull, True), True)[:, 0].astype(np.float32)
+        sides = list(zip(q, np.roll(q, -1, axis=0)))
+        while len(sides) > 4:
+            cut = [k for k, side in enumerate(sides) if on_photo_edge(*side)]
+            if not cut:
+                break
+            sides.pop(min(cut, key=lambda k: np.hypot(*(sides[k][1] - sides[k][0]))))
+        if len(sides) == 4:
+            return sides
+    return None
+
+
+def _fit_edge(lit: np.ndarray, a: np.ndarray, b: np.ndarray, middle: np.ndarray, size: float) -> tuple[np.ndarray, float] | None:
+    """The straight edge of a page near the line from a to b, as (direction, point), and how far the points of
+    the edge lie from it. lit: bright pixels, with a dark rim of one pixel around the photo."""
+    along = (b - a) / max(1e-6, float(np.hypot(*(b - a))))
+    out = np.array([along[1], -along[0]])
+    out *= -np.sign(out @ (middle - a))
+    dark = max(4, int(0.05 * size))  # outside the page it stays dark at least this far; a stroke of ink is thinner
+    offsets = np.arange(-int(0.1 * size) - 2, int(0.3 * size) + 3 + dark)
+    at = a + np.linspace(0.04, 0.96, 60)[:, None] * (b - a)
+    x, y = np.round(at[:, None] + offsets[None, :, None] * out).astype(int).transpose(2, 0, 1) + 1
+    h, w = lit.shape
+    on = lit[np.clip(y, 0, h - 1), np.clip(x, 0, w - 1)]
+    seen = np.concatenate([np.zeros((60, 1), int), np.cumsum(on, axis=1)], axis=1)
+    n = offsets.size - dark
+    ends = on[:, :n] & (seen[:, dark + 1:dark + 1 + n] == seen[:, 1:n + 1])  # bright, then nothing for a while
+    found, k = ends.any(axis=1), np.argmax(ends, axis=1)
+    rows = np.arange(60)
+    inside = (x[rows, k] > 2) & (x[rows, k] < w - 3) & (y[rows, k] > 2) & (y[rows, k] < h - 3)
+    if (found & inside).sum() >= 10:
+        found &= inside  # where the photo ends there is no edge to see
+    if found.sum() < 10:
+        return None
+    rim = (at + offsets[k][:, None] * out)[found].astype(np.float32)
+    for _ in range(2):
+        line = cv2.fitLine(rim, cv2.DIST_HUBER, 0, 0.01, 0.01).ravel()
+        off = np.abs((rim - line[2:]) @ (-line[1], line[0]))
+        rest = float(np.median(off))
+        rim = rim[off <= 3 * rest + 1]
+    return line, rest
+
+
+def find_page(gray: np.ndarray) -> np.ndarray | None:
+    """The four corners (top left first, clockwise) of a sheet of paper or a screen in a darker photo, or
+    None. It has to be all or nearly all in the photo. Shadows end gradually, and other bright things are not
+    four-sided with dark ink on them. Works on a copy of 800 px, so it costs next to nothing compared with reading."""
+    if background_is_bright(gray):
+        return None
+    small, f, otsu, lab, st = _bright_panels(gray, dense=True)
+    if len(st) < 2:
+        return None
+    h, w = small.shape
+    i = 1 + int(np.argmax(st[1:, cv2.CC_STAT_AREA]))
+    # lines of text cut into the bright area, so the page is what its outline encloses
+    outline, _ = cv2.findContours((lab == i).astype(np.uint8), cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+    hull = cv2.convexHull(np.concatenate(outline))
+    page = cv2.fillConvexPoly(np.zeros((h, w), np.uint8), hull, 1)
+    if page.sum() < PAGE_SHARE * small.size:
+        return None
+    paper = cv2.morphologyEx(small, cv2.MORPH_CLOSE, np.ones((9, 9), np.uint8))
+    inner = cv2.erode(page, np.ones((9, 9), np.uint8)) > 0
+    if not inner.any() or not 0.005 <= float((small[inner] < 0.85 * paper[inner]).mean()) <= 0.45:  # dark ink on it
+        return None
+    sides = _four_sides(hull, w, h)
+    if sides is None:
+        return None
+    middle = np.mean([a for a, _ in sides], axis=0)
+    size = float(np.sqrt(page.sum()))
+    lit = np.zeros((h + 2, w + 2), bool)
+    lit[1:-1, 1:-1] = small > otsu
+    lines = []
+    for a, b in sides:
+        for _ in range(3):  # text next to an edge cuts the outline short, so the first guess can be askew
+            fit = _fit_edge(lit, a, b, middle, size)
+            if fit is None:
+                return None
+            (vx, vy, px, py), rest = fit
+            a, b = ((px, py) + ((p - (px, py)) @ (vx, vy)) * np.array([vx, vy]) for p in (a, b))
+        if rest > max(1.0, 0.008 * size):
+            return None  # no straight edge
+        lines.append((-vy, vx, vy * px - vx * py))
+        at = a + np.linspace(0.06, 0.94, 60)[:, None] * (b - a)
+        out = np.array([-vy, vx])
+        out *= -np.sign(out @ (middle - a))
+        # a little outside it must be much darker than a little inside, unless the photo ends there
+        gap = max(4.0, 0.015 * size)
+        ox, oy = np.round(at + gap * out).astype(int).T
+        ix, iy = np.round(at - gap * out).astype(int).T
+        seen = (np.minimum(ox, ix) >= 0) & (np.minimum(oy, iy) >= 0) & (np.maximum(ox, ix) < w) & (np.maximum(oy, iy) < h)
+        if seen.sum() > 5 and np.median(small[oy[seen], ox[seen]]) > PAGE_EDGE * np.percentile(small[iy[seen], ix[seen]], 75):
+            return None
+    corners = [np.cross(lines[k - 1], lines[k]) for k in range(4)]
+    if any(abs(c[2]) < 1e-6 for c in corners):
+        return None
+    quad = np.array([c[:2] / c[2] for c in corners], np.float32)
+    if not cv2.isContourConvex(quad):
+        return None
+    # a page that goes on outside the photo: how it lies can only be guessed from a part, better leave it as it is
+    beyond = np.maximum(-quad, quad - (w - 1, h - 1)) / (w, h)
+    if beyond.max() > 0.12 or any((beyond[[k - 1, k]] > -0.005).all(axis=0).any() for k in range(4)):
+        return None
+    inside = cv2.fillConvexPoly(np.zeros((h, w), np.uint8), np.round(quad).astype(np.int32), 1)
+    if not 0.9 <= inside.sum() / page.sum() <= 1.4:
+        return None
+    if cv2.contourArea(quad, True) < 0:  # clockwise on the screen
+        quad = quad[::-1]
+    return np.roll(quad, -int(np.argmin(quad.sum(axis=1))), axis=0) / f
+
+
+def text_outside(gray: np.ndarray, corners: np.ndarray) -> bool:
+    """Is there a fair amount of fine detail, dark or light, around the page as well?"""
+    f = min(1.0, 500 / max(gray.shape))
+    small = cv2.resize(gray, None, fx=f, fy=f, interpolation=cv2.INTER_AREA)
+    se = np.ones((11, 11), np.uint8)
+    fine = np.maximum(cv2.morphologyEx(small, cv2.MORPH_BLACKHAT, se), cv2.morphologyEx(small, cv2.MORPH_TOPHAT, se)) > 40
+    page = cv2.fillConvexPoly(np.zeros(small.shape, np.uint8), np.round(corners * f).astype(np.int32), 1)
+    around = cv2.dilate(page, np.ones((17, 17), np.uint8)) == 0
+    return bool((fine & around).sum() > 0.1 * (fine & (page > 0)).sum())
+
+
+def lay_flat(gray: np.ndarray, corners: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """The page seen from straight above and the matrix that takes points back."""
+    side = [float(np.hypot(*(corners[k] - corners[k - 3]))) for k in range(4)]  # top, right, bottom, left
+    w, h = max(side[0], side[2]), max(side[1], side[3])
+    k = min(1.0, MAX_SIDE / max(w, h))
+    w, h = max(2, int(w * k)), max(2, int(h * k))
+    flat = np.array([[0, 0], [w, 0], [w, h], [0, h]], np.float32)
+    m = cv2.getPerspectiveTransform(corners.astype(np.float32), flat)
+    if k < 0.7:  # no moire from skipping pixels
+        gray = cv2.GaussianBlur(gray, (0, 0), 0.4 / k)
+    return cv2.warpPerspective(gray, m, (w, h), flags=cv2.INTER_CUBIC, borderMode=cv2.BORDER_REPLICATE), np.linalg.inv(m)
+
+
 def focus_content(gray: np.ndarray) -> tuple[np.ndarray, int, int]:
     """Photo of a screen / paper on a dark table: the image border is dark but the text sits
     on one big bright panel. Without this, polarity is guessed from the dark border (text
@@ -585,17 +749,8 @@ def focus_content(gray: np.ndarray) -> tuple[np.ndarray, int, int]:
     h, w = gray.shape
     if background_is_bright(gray):
         return gray, 0, 0
-    f = 800 / max(h, w) if max(h, w) > 800 else 1.0
-    small = cv2.resize(gray, None, fx=f, fy=f, interpolation=cv2.INTER_AREA) if f < 1 else gray
-    otsu = otsu_threshold(small)
-    bright = (small > otsu).astype(np.uint8)
-    # opening first erases thin bright strokes (UI text, timestamps) so they cannot bridge
-    # into the panel; closing then fills the holes the dark text leaves in the panel
-    k = max(5, int(min(small.shape) * 0.03) | 1)
-    se = cv2.getStructuringElement(cv2.MORPH_RECT, (k, k))
-    bright = cv2.morphologyEx(cv2.morphologyEx(bright, cv2.MORPH_OPEN, se), cv2.MORPH_CLOSE, se)
-    n, lab, st, _ = cv2.connectedComponentsWithStats(bright, 8)
-    if n < 2:
+    small, f, otsu, _, st = _bright_panels(gray)
+    if len(st) < 2:
         return gray, 0, 0
     i = 1 + int(np.argmax(st[1:, cv2.CC_STAT_AREA]))
     x, y, bw, bh, area = (int(v) for v in st[i])
@@ -1031,6 +1186,26 @@ def _move_box(b: list[float], back: np.ndarray) -> None:
     b[0], b[1] = float(x - b[2] / 2), float(y - b[3] / 2)
 
 
+def _from_page(res: dict, back: np.ndarray) -> None:
+    """Take the boxes of a page that was laid flat, and the angle of its text, to the photo."""
+    def to_photo(p: np.ndarray) -> np.ndarray:
+        q = back @ (*p, 1.0)
+        return q[:2] / q[2]
+    a = np.deg2rad(res["turn"])
+    along, down = np.array([np.cos(a), np.sin(a)]), np.array([-np.sin(a), np.cos(a)])  # the text's own directions
+    middles = [np.array([b[0] + b[2] / 2, b[1] + b[3] / 2]) for b in (line["box"] for line in res["lines"] if line["text"])]
+    if middles:
+        m = np.mean(middles, axis=0)
+        dx, dy = to_photo(m + along) - to_photo(m)
+        res["turn"] = float(np.degrees(np.arctan2(dy, dx)))
+    for line in res["lines"]:
+        for b in _boxes(line):
+            p = np.array([b[0] + b[2] / 2, b[1] + b[3] / 2])
+            q = to_photo(p)
+            w, h = b[2] * float(np.hypot(*(to_photo(p + along) - q))), b[3] * float(np.hypot(*(to_photo(p + down) - q)))
+            b[:] = [float(q[0] - w / 2), float(q[1] - h / 2), w, h]
+
+
 def _letters(text: str) -> int:
     """Base letters in a reading, without marks, digits, punctuation and letters joined below another."""
     return sum(unicodedata.category(c) == "Lo" and text[i - 1:i] != "\uA9C0" for i, c in enumerate(text))
@@ -1087,28 +1262,15 @@ def read_page(gray: np.ndarray, script: str, scripts: list[str], set_key: str, m
     return res
 
 
-def ocr_image(gray: np.ndarray, script: str = "auto", set_key: str | None = None, mode: str = DEFAULT_MODE,
-              prep: tuple[str, ...] = DEFAULT_PREP, only_aksara: bool = True, debug: bool = False,
-              crop: dict | None = None) -> dict:
-    """OCR a grayscale image. crop = {x, y, w, h} in image pixels. script "auto" runs both models
-    and keeps the more confident reading. Text at any angle is turned level first. Boxes in the result are in image
-    coordinates; "turn" is the clockwise angle in degrees by which to turn each about its centre to lie on the text."""
-    from .models import available_sets_map, default_set
-
-    set_key = set_key or default_set()
-    ox = oy = 0
-    if crop:  # crop at full resolution before any downscale: a small paragraph in a 4000 px
-        ox, oy = max(0, int(crop["x"])), max(0, int(crop["y"]))  # photo keeps all its detail
-        gray = gray[oy: oy + max(1, int(crop["h"])), ox: ox + max(1, int(crop["w"]))]
+def read_any_angle(gray: np.ndarray, script: str, scripts: list[str], set_key: str, mode: str, prep: tuple[str, ...],
+                   only_aksara: bool, debug: bool, turn: bool = True) -> dict:
+    """Read an image; when its text is not level, turn it first (unless turn is False)."""
     scale = 1.0
     if max(gray.shape) > MAX_SIDE:
         scale = MAX_SIDE / max(gray.shape)
         gray = cv2.resize(gray, None, fx=scale, fy=scale, interpolation=cv2.INTER_AREA)
-    scripts = available_sets_map().get(set_key, [])
-    if not scripts:
-        raise ValueError(f"model set {set_key!r} not found (see models/README.md)")
     res = read_page(gray, script, scripts, set_key, mode, prep, only_aksara, debug)
-    points = _ink_points(gray) if mode == "auto" and min(gray.shape) >= PAGE_MIN else None
+    points = _ink_points(gray) if turn and mode == "auto" and min(gray.shape) >= PAGE_MIN else None
     if points is not None:
         angle = text_direction(points, max(gray.shape))
         # sideways text may face either way, and an unsure reading may come from a page that is upside down
@@ -1125,9 +1287,44 @@ def ocr_image(gray: np.ndarray, script: str = "auto", set_key: str | None = None
                         _move_box(b, back)
                 other["turn"] += angle
                 res = other
+    for line in res["lines"]:
+        for b in _boxes(line):
+            b[:] = [v / scale for v in b]
+    return res
+
+
+def ocr_image(gray: np.ndarray, script: str = "auto", set_key: str | None = None, mode: str = DEFAULT_MODE,
+              prep: tuple[str, ...] = DEFAULT_PREP, only_aksara: bool = True, debug: bool = False,
+              crop: dict | None = None) -> dict:
+    """OCR a grayscale image. crop = {x, y, w, h} in image pixels. script "auto" runs both models
+    and keeps the more confident reading. A sheet of paper or a screen in the photo is found first and laid flat;
+    text at any angle is turned level. Boxes in the result are in image coordinates; "turn" is the clockwise angle
+    in degrees by which to turn each about its centre to lie on the text."""
+    from .models import available_sets_map, default_set
+
+    set_key = set_key or default_set()
+    scripts = available_sets_map().get(set_key, [])
+    if not scripts:
+        raise ValueError(f"model set {set_key!r} not found (see models/README.md)")
+    ox = oy = 0
+    if crop:  # crop at full resolution before any downscale: a small paragraph in a 4000 px
+        ox, oy = max(0, int(crop["x"])), max(0, int(crop["y"]))  # photo keeps all its detail
+        gray = gray[oy: oy + max(1, int(crop["h"])), ox: ox + max(1, int(crop["w"]))]
+    how = (script, scripts, set_key, mode, prep, only_aksara, debug)
+    res = None
+    corners = find_page(gray) if mode == "auto" and "focus" in prep and min(gray.shape) >= PAGE_MIN else None
+    if corners is not None:
+        flat, back = lay_flat(gray, corners)
+        res = read_any_angle(flat, *how)
+        _from_page(res, back)
+    # a small page may not be all there is to read, and a doubtful one may be no page
+    if corners is None or unsure(res) or cv2.contourArea(corners) < 0.2 * gray.size and text_outside(gray, corners):
+        whole = read_any_angle(gray, *how, turn=res is None or unsure(res))
+        if res is None or _amount_read(whole) > _amount_read(res):
+            res = whole
     for line in res["lines"]:  # back to the coordinates of the image that came in
         for b in _boxes(line):
-            b[0], b[1] = b[0] / scale + ox, b[1] / scale + oy
-            b[2], b[3] = b[2] / scale, b[3] / scale
+            b[0] += ox
+            b[1] += oy
     res["model_set"], res["mode"] = set_key, mode
     return res

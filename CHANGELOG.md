@@ -7,6 +7,10 @@ versions follow [Semantic Versioning](https://semver.org/) for the code and the 
 ## [Unreleased]
 
 ### Added
+- The page is found first: a sheet of paper or a screen in a darker photo is located by its four corners and laid flat,
+  which removes tilt, perspective and the table around it in one step. It may fill as little as 2% of the photo (before:
+  20%), and a drawn area may be larger than the page. 48 made-up photos of small pages: 56 -> 97% of the characters;
+  finding the page takes about 0.02 s. Without a clear page the whole photo is read as before.
 - Text at any angle: a page that lies askew, sideways or upside down is turned before it is read, and Lens draws the
   highlight along the text. 66 made-up photos of three Sundanese pages turned by 8 to 180 degrees: 8 -> 98% of the
   characters. Level pages read exactly as before; turned ones take about twice as long. The result has a new field

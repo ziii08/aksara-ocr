@@ -78,6 +78,8 @@ def once(f):
 
 server.decode_image = once(server.decode_image)
 pipeline.clean_page = once(pipeline.clean_page)
+pipeline.find_page = once(pipeline.find_page)
+pipeline.lay_flat = once(pipeline.lay_flat)
 pipeline.text_direction = once(pipeline.text_direction)
 pipeline.turn_to_text = once(pipeline.turn_to_text)
 
