@@ -58,6 +58,14 @@ def test_page_has_its_hooks():
         assert f'id="{el}"' in html and f"#{el}" in build.HIDE
 
 
+def test_sending_needs_a_receiver():
+    sys.path.insert(0, str(ROOT / "web"))
+    import build
+    without, given = build.page(), build.page("https://r.example")
+    assert 'src="send.js"' not in without and ".saverow { display: none" in without
+    assert 'src="send.js"' in given and '"https://r.example"' in given and ".saverow { display: none" not in given
+
+
 def test_examples_are_there():
     sys.path.insert(0, str(ROOT / "web"))
     import build
@@ -74,7 +82,8 @@ def test_every_text_is_in_the_table_in_both_languages():
     start = html.index("const TEXTS = ") + len("const TEXTS = ")
     end = html.index("\n};\n", start) + 2
     table = json.loads(html[start:end])
-    code = html[:start] + html[end:] + "".join((ROOT / "web" / n).read_text(encoding="utf-8") for n in ("engine.js", "worker.js"))
+    code = html[:start] + html[end:] + "".join(
+        (ROOT / "web" / n).read_text(encoding="utf-8") for n in ("engine.js", "worker.js", "send.js"))
     for key, t in table.items():
         assert set(t) == {"id", "en"} and t["id"] and t["en"], key
         assert sorted(re.findall(r"\{\w+\}", t["id"])) == sorted(re.findall(r"\{\w+\}", t["en"])), key

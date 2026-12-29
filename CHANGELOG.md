@@ -11,6 +11,9 @@ versions follow [Semantic Versioning](https://semver.org/) for the code and the 
   phone's camera app elsewhere. The picture stays in the page; only a photo that is taken is read.
 - "Correct" lists the lines one by one, each under its piece of the photo, with the letters the model is unsure of in
   yellow. The cells of a line say which letters those are (`low`).
+- Visitors of the browser version can send a photo with its corrected text, after a question that shows the photo and
+  says what happens with it. It goes to a small Cloudflare Worker (`receiver/`); a page built without
+  `web/build.py --receiver` cannot send anything. `tools/fetch_corrections.py` downloads what was sent.
 
 ### Changed
 - Lens has a new look on phones and laptops: a large camera view, the read lines lit up on the photo, buttons beside

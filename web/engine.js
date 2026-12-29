@@ -44,7 +44,7 @@
     el.classList.toggle("bad", !!(status && status.failed));
     el.parentElement.classList.toggle("wait", !status || !!status.stage || !!status.failed);
     el.textContent = !status ? tr("loading") : status.failed ? tr("loadFailed", { error: status.failed })
-      : status.stage ? tr("firstVisit", { stage: tr(status.stage), mb: window.DOWNLOAD_MB }) : tr("ready");
+      : status.stage ? tr("firstVisit", { stage: tr(status.stage), mb: window.DOWNLOAD_MB }) : window.RECEIVER ? tr("readySend") : tr("ready");
   }
   document.addEventListener("DOMContentLoaded", show);
   window.addEventListener("languagechange", show);  // the ID / EN button
