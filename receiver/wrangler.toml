@@ -10,6 +10,7 @@ ORIGINS = "https://ziii08-aksara-ocr.static.hf.space"
 
 [[kv_namespaces]]
 binding = "CORRECTIONS"
+id = "75cd6aa99cf74fda94c69769a59bed7a"  # remove this line to have a store made in your own account
 
 [[ratelimits]]
 name = "LIMIT"

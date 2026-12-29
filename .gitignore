@@ -14,6 +14,9 @@ outputs/
 models/*
 !models/README.md
 
+# Cloudflare's tool
+.wrangler/
+
 # NusaAksara: evaluation only, non-commercial license, never commit
 data/nusaaksara
 
