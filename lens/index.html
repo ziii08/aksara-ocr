@@ -46,6 +46,7 @@
   .drop.drag { border-color: var(--accent); background: var(--accent-bg); }
   .drop h2 { color: var(--text); font-size: 18px; margin: 0 0 6px; }
   .drop .row { display: flex; gap: 8px; justify-content: center; margin-top: 16px; flex-wrap: wrap; }
+  .examples { display: flex; gap: 8px; justify-content: center; align-items: center; margin-top: 20px; flex-wrap: wrap; }
   .wrap { position: relative; display: none; line-height: 0; user-select: none; touch-action: none; }
   .wrap img { max-width: 100%; max-height: calc(100vh - 110px); display: block; border-radius: 6px;
     pointer-events: none; -webkit-user-drag: none; -webkit-touch-callout: none; }  /* long press = text, not "save image" */
@@ -137,6 +138,7 @@
     .stage { display: block; padding: 10px; overflow: visible; }
     .drop { width: 100%; padding: 28px 16px; margin: 16px 0; }
     .drop .row { display: none; }
+    .examples span { flex-basis: 100%; }
     .wrap { touch-action: pan-y; margin: 0 auto; width: fit-content; max-width: 100%; }
     .crop-mode .wrap { touch-action: none; }
     .wrap img { max-height: 55vh; }
@@ -213,6 +215,7 @@ const TEXTS = {
   "dropTitle": { "id": "Foto atau unggah gambar aksara", "en": "Take a photo of the script or upload an image" },
   "dropPhone": { "id": "Tekan <b>📷 Kamera</b> di bawah, arahkan ke tulisan aksara.", "en": "Tap <b>📷 Camera</b> below and point it at the script." },
   "dropDesktop": { "id": "Seret gambar ke sini, tempel dengan Ctrl+V, atau pilih file.", "en": "Drag an image here, paste it with Ctrl+V, or choose a file." },
+  "tryExample": { "id": "Belum punya foto? Coba contoh:", "en": "No photo yet? Try an example:" },
   "camera": { "id": "Kamera", "en": "Camera" },
   "cameraBtn": { "id": "📷 Kamera", "en": "📷 Camera" },
   "chooseFile": { "id": "Pilih file", "en": "Choose file" },
@@ -308,6 +311,10 @@ function tr(key, vars = {}) { return TEXTS[key][LANG].replace(/\{(\w+)\}/g, (_, 
         <div class="row">
           <button class="btn primary" id="camBtn" data-t="cameraBtn"></button>
           <button class="btn" id="fileBtn" data-t="chooseFile"></button>
+        </div>
+        <div class="examples"><span data-t="tryExample"></span>
+          <button class="btn" data-example="sunda" data-t="sunda"></button>
+          <button class="btn" data-example="jawa" data-t="jawa"></button>
         </div>
       </div>
       <div class="wrap" id="wrap">
@@ -711,6 +718,13 @@ $("newBtnM").onclick = () => $("newBtn").onclick();
 $("barCopy").disabled = true;
 $("fileBtn").onclick = () => $("fileIn").click();
 $("camBtn").onclick = () => $("camIn").click();
+document.querySelectorAll("[data-example]").forEach((b) => b.onclick = async () => {
+  try {
+    const r = await fetch(`examples/${b.dataset.example}.jpg`);
+    if (!r.ok) throw new Error(r.status);
+    setImage(new File([await r.blob()], `${b.dataset.example}.jpg`, { type: "image/jpeg" }));
+  } catch (e) { toast(tr("failed", { error: e.message || e })); }
+});
 $("fileIn").onchange = (e) => setImage(e.target.files[0]);
 $("camIn").onchange = (e) => setImage(e.target.files[0]);
 for (const id of ["script", "modelSet", "compareSet", "mode", "prep", "dda", "onlyAksara"]) $(id).onchange = runOcr;

@@ -50,6 +50,7 @@ def build(out: Path, key: str) -> None:
     (out / "index.html").write_text(page(), encoding="utf-8")
     for name in ("engine.js", "worker.js", "models.js"):
         shutil.copy(HERE / name, out / name)
+    shutil.copytree(ROOT / "lens" / "examples", out / "examples", ignore=shutil.ignore_patterns("*.md"))
     shutil.copy(HERE / "SPACE.md", out / "README.md")
     shutil.copy(ROOT / "LICENSE", out / "LICENSE")
     with zipfile.ZipFile(out / "code.zip", "w", zipfile.ZIP_DEFLATED) as z:

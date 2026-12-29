@@ -29,6 +29,7 @@ sys.path.insert(0, str(ROOT))
 from aksara_ocr import pipeline  # noqa: E402
 from aksara_ocr.models import available_sets, available_sets_map, default_set  # noqa: E402
 
+EXAMPLES = {f"/examples/{p.name}": p for p in (HERE / "examples").glob("*.jpg")}
 LOG_DIR = ROOT / "outputs" / "lens_log"
 LOG_ENABLED = False  # --log: keep each tested image + result to study failures (stays on this machine)
 # "Simpan koreksi" in the page: the image + the text the user confirmed, line by line (stays on this machine)
@@ -130,6 +131,8 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):  # noqa: N802
         if self.path.split("?")[0] in ("/", "/index.html"):  # ?lang=en
             self._send(200, (HERE / "index.html").read_bytes(), "text/html; charset=utf-8")
+        elif self.path in EXAMPLES:
+            self._send(200, EXAMPLES[self.path].read_bytes(), "image/jpeg")
         elif self.path == "/api/models":
             self._json(200, {"sets": available_sets()})
         else:
