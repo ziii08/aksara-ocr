@@ -12,14 +12,14 @@ di perangkatmu sendiri dan gambarnya tidak diunggah.
 ## Contoh
 
 **Halaman buku Jawa**, domain publik, dari buku yang tidak dipakai melatih model. Dua dari tiga baris terbaca persis;
-di baris ketiga huruf pertamanya yang pudar (ꦱ) terlewat.
+di baris kedua tanda titik (꧉) terbaca dua kali.
 
 ![Tiga baris buku Jawa hasil scan, dan baris yang sama disorot](docs/images/jawa-book.jpg)
 
 ```
 ꧋ꦱꦤꦗꦤ꧀ꦗꦸꦫꦁꦔꦺꦗꦼꦫꦺꦴꦭꦤ꧀ꦚꦩꦂꦫꦶꦧꦔꦼꦠ꧀ꦲꦺꦮꦢꦺꦤꦺꦲꦺꦴꦫꦢꦶꦥꦶꦏꦶꦂ꧉
-ꦱꦪꦃꦲꦺꦴꦫꦏꦲꦺꦠꦸꦁ꧉ꦱꦶꦁꦢꦶꦥꦤ꧀ꦢꦼꦁꦩꦸꦁꦕꦼꦩ꧀ꦥꦺꦤꦺ꧈ꦏꦁꦩꦲꦸꦤꦺꦏꦠꦿꦶꦮꦭ꧀
-ꦲꦶꦏꦶꦏꦼꦠꦼꦩꦸꦩꦤꦺꦃ꧉
+ꦱꦪꦃꦲꦺꦴꦫꦏꦲꦺꦠꦸꦁ꧉꧉ꦱꦶꦁꦢꦶꦥꦤ꧀ꦢꦼꦁꦩꦸꦁꦕꦼꦩ꧀ꦥꦺꦤꦺ꧈ꦏꦁꦩꦲꦸꦤꦺꦏꦠꦿꦶꦮꦭ꧀
+ꦱꦲꦶꦏꦶꦏꦼꦠꦼꦩꦸꦩꦤꦺꦃ꧉
 ```
 
 **Halaman aksara Sunda yang miring** (foto buatan). Keempat barisnya terbaca persis.
