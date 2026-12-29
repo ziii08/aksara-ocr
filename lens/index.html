@@ -283,6 +283,19 @@ const TEXTS = {
   "resize": { "id": "Besarkan atau kecilkan teks", "en": "Make the text larger or smaller" },
   "save": { "id": "Simpan koreksi", "en": "Save correction" },
   "savedBtn": { "id": "Tersimpan", "en": "Saved" },
+  "send": { "id": "Kirim koreksi", "en": "Send correction" },
+  "sendTitle": { "id": "Kirim foto dan teks ini?", "en": "Send this photo and text?" },
+  "sendWhat": { "id": "Yang dikirim: foto di atas dan teks yang sudah kamu betulkan. Lokasi dan data kamera tidak ikut.",
+                "en": "What is sent: the photo above and the text you corrected. Not its location or other camera data." },
+  "sendWhy": { "id": "Dipakai untuk menguji dan melatih OCR ini. Hanya pengelola proyek yang bisa melihatnya, fotonya tidak dipublikasikan, dan kiriman di server terhapus setelah 180 hari.",
+               "en": "Used to test and train this OCR. Only the project's maintainer can see it, the photo is not published, and what is on the server is deleted after 180 days." },
+  "sendNot": { "id": "Jangan kirim foto yang memuat wajah orang atau surat pribadi.", "en": "Please do not send photos with people's faces or private letters." },
+  "sendYes": { "id": "Kirim", "en": "Send" },
+  "cancel": { "id": "Batal", "en": "Cancel" },
+  "sentBtn": { "id": "Terkirim, terima kasih", "en": "Sent, thank you" },
+  "sentCode": { "id": "Kode: {code}. Simpan kalau nanti ingin kirimannya dihapus.", "en": "Code: {code}. Keep it if you may want this deleted later." },
+  "readySend": { "id": "Siap. Foto diproses di perangkat ini dan tidak dikirim, kecuali kamu menekan Kirim koreksi.",
+                 "en": "Ready. Photos are processed on this device and not sent, unless you press Send correction." },
   "saveHelp": { "id": "Simpan foto ini dan teks di atas (setelah kamu betulkan) di laptop ini sebagai data uji/latih",
                 "en": "Save this photo and the text above (after you correct it) on this laptop as test or training data" },
   "comparedWith": { "id": "Pembanding: {name}", "en": "Compared with: {name}" },
@@ -595,7 +608,7 @@ function renderText() {
   }
   h += "</div>";
   if (res.compare) h += `<div class="cmp"><div class="meta">${tr("comparedWith", { name: esc($("compareSet").selectedOptions[0].text) })} · ${tr("sure", { p: (res.compare.conf * 100).toFixed(0) })}</div><div class="t">${esc(res.compare.text) || "—"}</div></div>`;
-  if (read.length) h += `<div class="saverow"><button class="pill" id="saveBtn" title="${tr("saveHelp")}">${tr("save")}</button></div>`;
+  if (read.length) h += `<div class="saverow"><button class="pill" id="saveBtn" title="${tr(window.sendCorrection ? "sendTitle" : "saveHelp")}">${window.sendCorrection ? tr("send") : tr("save")}</button></div>`;
   out.innerHTML = h;
   if ($("saveBtn")) $("saveBtn").onclick = saveCorrection;
   // a tap on a line of the plain text opens it for correcting; a long press selects text as usual
@@ -817,6 +830,13 @@ async function saveCorrection() {
     const body = { image: state.dataUrl, script: res.script, model_set: $("modelSet").value, crop: state.crop,
       read: res.text, truth: fullText(),
       lines: res.lines.filter((l) => l.text).map((l) => ({ box: l.box, text: l.text, turn: res.turn || 0 })) };
+    if (window.sendCorrection) {  // the public page (web/send.js)
+      const j = await window.sendCorrection(body);
+      if (!j) { btn.disabled = false; return; }
+      btn.textContent = tr("sentBtn");
+      btn.insertAdjacentHTML("afterend", `<div class="hint">${tr("sentCode", { code: `<b>${esc(j.id)}</b>` })}</div>`);
+      return;
+    }
     const r = await fetch("/api/correction", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
     const j = await r.json();
     if (!r.ok) throw new Error(j.error || r.statusText);

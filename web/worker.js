@@ -1,5 +1,5 @@
 // The OCR engine, off the page's main thread: Python (Pyodide) runs aksara_ocr, models.js runs the models.
-// Everything is downloaded once and then computed here; the image is never sent anywhere.
+// Everything is downloaded once and then computed here; nothing here sends the image anywhere.
 import { loadPyodide } from "https://cdn.jsdelivr.net/pyodide/v314.0.8/full/pyodide.mjs";
 
 const say = (stage) => postMessage({ stage });  // a key of TEXTS in lens/index.html, "" when ready
