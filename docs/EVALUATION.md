@@ -93,6 +93,39 @@ with the V2.9 models, before and after lines are enlarged and sharpened ahead of
 Real lines stay the same within 0.1 points: dev set 98.91 -> 98.89 (285 lines), NusaAksara (report only, every fourth
 image) Jawa 90.80 -> 90.80, Sunda 96.44 -> 96.49.
 
+## V3.0 (released)
+
+Trained on small and blurred lines as well (`SMALL_RATIO` 0.25, `BLUR_RATIO` 0.3), 15 epochs at LR 2e-4. Jawa: V2.5
+weights, 90,000 rendered lines plus 57,706 scanned ones with corrected labels (48,289 different lines, some repeated). Sunda: V2.9 weights, 90,000
+rendered lines. The last epoch is released: on the development data it equals the best checkpoint, and it reads blurred
+print and photos a little better. Before is the released set V2.9 (Jawa = V2.5), with the same page pipeline. Chars
+correct / lines exact, in percent:
+
+| | Jawa before | V3.0 | Sunda before | V3.0 |
+|---|---:|---:|---:|---:|
+| dev set, 570 lines | 99.00 / 74.4 | 99.03 / 74.4 | | |
+| NusaAksara (report only) | 91.03 / 24.7 | 92.70 / 28.3 | 96.39 / 62.0 | 96.54 / 61.4 |
+| - standard print | 95.34 / 33.7 | 95.80 / 32.5 | | |
+| - bold old print | 88.80 / 11.1 | 94.94 / 31.9 | | |
+| - handwritten | 88.85 / 20.9 | 90.38 / 24.5 | | |
+| stress test | 95.37 | 97.23 | 99.43 | 99.43 |
+| - fonts not trained on | 88.83 | 90.93 | | |
+| 14 px, sharp | 75.2 | 80.9 | 94.5 | 95.9 |
+| - fonts not trained on | 44.1 | 49.0 | 95.8 | 95.5 |
+| 32 px, blur 0.06 | 70.6 | 76.8 | 92.2 | 95.7 |
+| - fonts not trained on | 46.4 | 53.1 | 91.8 | 94.3 |
+| 32 px, blur 0.09 | 45.6 | 47.6 | 62.8 | 68.1 |
+| - fonts not trained on | 23.3 | 27.9 | 50.1 | 61.9 |
+
+95% interval of the gain on NusaAksara, by document: Jawa +1.67 (+1.26..+2.14), Sunda +0.15 (-0.01..+0.31), so the
+Sundanese gain is in blurred print, not in clean documents. The rows for small print without "not trained on" are the
+fonts that were trained on.
+
+The script filter of V2.8 stays: one trained on the readings of V3.0 dropped slightly less Latin (Jawa 90% against 92%,
+Sunda 96% against 97%, 350 new lines each) and did not choose the script better. Script chosen automatically for 300 short
+pieces per script (single letters and parts of words): 547 right before, 552 with V3.0 (Jawa 255 -> 269, Sunda
+292 -> 283).
+
 ## Training runs after V2.5 (Javanese, not released)
 
 V2.6 continues V2.5 with 48,501 instead of 19,030 scanned lines; V2.7 continues V2.6 with the corrected
@@ -129,7 +162,7 @@ its four unseen fonts are one family). Restyling adds nothing, so it stays off. 
 back by the page pipeline, not by the model: with the two fixes for lost and split lines V2.5 itself goes from 84.67
 to 88.66 on them (another set of 80 images). The runs above were made before those fixes.
 
-## V2.9 Sunda (released)
+## V2.9 Sunda
 
 Ja (ᮏ) has two printed shapes. In one the top bar runs to the left, like za (ᮐ), and no training font had it, so V2.8 read
 it as za. V2.9: V2.8 weights, 15 epochs at LR 2e-4 on 90,000 rendered lines, 30,680 of them in fonts with that shape

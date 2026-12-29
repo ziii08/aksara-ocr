@@ -37,13 +37,13 @@ di baris ketiga huruf pertamanya yang pudar (ꦱ) terlewat.
 
 | NusaAksara (dokumen asli) | karakter benar | baris persis benar |
 |---|---:|---:|
-| Jawa, cetakan, 315 baris | **93,8%** | 29,2% |
-| Jawa, tulisan tangan, 470 baris | 88,8% | 20,4% |
-| Sunda, cetakan, 823 baris | **96,3%** | 60,8% |
+| Jawa, cetakan, 315 baris | **95,6%** | 32,4% |
+| Jawa, tulisan tangan, 470 baris | 90,4% | 24,5% |
+| Sunda, cetakan, 823 baris | **96,5%** | 61,4% |
 
 Model dilatih untuk teks cetakan; tulisan tangan tetap dibaca tapi belum jadi sasaran. Semua 809
-baris Jawa: 91,0% / 24,7%. Label Sunda sering tidak menulis tanda baca yang tercetak; hurufnya saja
-97,7% benar. Pada 570 baris scan buku Jawa lain yang labelnya sudah dicek (data dev): 98,8% / 70,5%.
+baris Jawa: 92,7% / 28,3%. Label Sunda sering tidak menulis tanda baca yang tercetak; hurufnya saja
+97,9% benar. Pada 570 baris scan buku Jawa lain yang labelnya sudah dicek (data dev): 99,0% / 74,4%.
 
 ## Mulai cepat
 
@@ -52,13 +52,13 @@ pip install aksara-ocr
 aksara-ocr foto.jpg              # cetak teksnya; --script jawa|sunda, --json untuk kotak per baris
 ```
 
-Saat pertama dijalankan, model V2.9 (11 MB) diunduh ke folder cache. Untuk aplikasi web, training, dan evaluasi,
+Saat pertama dijalankan, model V3.0 (11 MB) diunduh ke folder cache. Untuk aplikasi web, training, dan evaluasi,
 ambil repo-nya:
 
 ```bash
 git clone https://github.com/ziii08/aksara-ocr.git && cd aksara-ocr
 pip install -e .
-python tools/fetch_models.py     # model -> models/v2.9/
+python tools/fetch_models.py     # model -> models/v3.0/
 python lens/server.py            # Aksara Lens di http://127.0.0.1:8765 (--tailscale untuk dibuka dari HP)
 ```
 
