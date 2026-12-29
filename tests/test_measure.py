@@ -1,10 +1,12 @@
 """Shortcuts that must not change any result: round morphology, measuring an image once, the border and side checks."""
+from types import SimpleNamespace
+
 import cv2
 import numpy as np
 import pytest
 
 from aksara_ocr import measure, pipeline
-from aksara_ocr.recognizer import background_is_bright, ink_box
+from aksara_ocr.recognizer import BLURRED_EDGE, background_is_bright, clear_line, edge_width, ink_box, model_input
 
 
 def noise(h, w, seed=0):
@@ -68,11 +70,39 @@ def test_border_brightness(shape):
 
 
 def test_ink_box_has_a_rim_inside_the_image():
-    img = np.full((50, 100), 255, np.uint8)
+    img = np.full((100, 200), 255, np.uint8)
     assert ink_box(img) is None
-    img[2:30, 20:60] = 0
+    img[2:60, 40:120] = 0
     binary, *box = ink_box(img)
-    assert box == [16, 0, 64, 34] and binary[10, 30] == 255 and binary[40, 5] == 0
+    assert box == [36, 0, 124, 64] and binary[20, 60] == 255 and binary[80, 10] == 0
+
+
+def letters(height: int, blur: float = 0) -> np.ndarray:
+    """A line of strokes that are a sixth of its height wide and as far apart."""
+    img = np.full((96, 600), 230, np.uint8)
+    for x in range(40, 560, 32):
+        img[16:80, x:x + 16] = 40
+    if blur:
+        img = cv2.GaussianBlur(img, (0, 0), blur)
+    return cv2.resize(img, (600 * height // 96, height), interpolation=cv2.INTER_AREA)
+
+
+def test_small_lines_are_enlarged_and_only_blurred_ones_sharpened():
+    sharp, blurred = letters(192), letters(192, 7)
+    assert clear_line(sharp) is sharp
+    assert clear_line(letters(24)).shape == (96, 600)
+    assert edge_width(letters(96)) < BLURRED_EDGE < edge_width(letters(96, 7))
+    cleared = clear_line(blurred)
+    assert cleared.shape == blurred.shape and np.ptp(cleared[96, 200:400]) > 1.5 * np.ptp(blurred[96, 200:400])
+
+
+def test_places_on_the_model_input_lead_back_to_a_small_line():
+    img = np.full((30, 300), 255, np.uint8)
+    img[8:22, 40:50] = img[8:22, 200:210] = 0
+    ocr = SimpleNamespace(h=64, w=512)
+    canvas, back = model_input(img, 64, 512), pipeline.canvas_to_crop(ocr, img)
+    ink = np.where(canvas.max(axis=0) > 128)[0]
+    assert abs(back(ink[0]) - 40) < 1.5 and abs(back(ink[-1]) - 210) < 1.5
 
 
 def test_a_transparent_png_and_a_jpeg_are_read_in_grey():

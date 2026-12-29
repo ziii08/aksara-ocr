@@ -116,10 +116,45 @@ def segment_line_vertically(line: np.ndarray) -> list[np.ndarray]:
     return segs if len(segs) > 1 else [trimmed]
 
 
+# Lines lower than SMALL_LINE are enlarged to LINE_HEIGHT before they turn black and white, or small letters run
+# together. Larger ones stay as they are: the models were trained on lines of 30 to 120 px that were not enlarged.
+SMALL_LINE, LINE_HEIGHT = 56, 96
+# Edges wider than this (px at LINE_HEIGHT) are blurred: sharp print measures 3 to 6, letters that are hard to
+# tell apart 8 and more.
+BLURRED_EDGE = 7.0
+
+
+def edge_width(line: np.ndarray) -> float:
+    """How many pixels the letters of a line need from paper to ink: its contrast over its steepest edges."""
+    soft = cv2.GaussianBlur(line.astype(np.float32), (0, 0), 1.2)
+    low, high = np.percentile(soft, (0.5, 99.5))
+    slope = np.hypot(cv2.Sobel(soft, cv2.CV_32F, 1, 0, scale=1 / 8), cv2.Sobel(soft, cv2.CV_32F, 0, 1, scale=1 / 8))
+    return float((high - low) / max(1e-3, np.percentile(slope, 99)))
+
+
+@per_image
+def clear_line(gray: np.ndarray) -> np.ndarray:
+    """Dark ink on light paper, large and sharp enough to be cut into black and white; other lines unchanged."""
+    if gray.mean() <= 127 or min(gray.shape) < 4:
+        return gray
+    k = LINE_HEIGHT / gray.shape[0]
+    same = cv2.resize(gray, None, fx=k, fy=k, interpolation=cv2.INTER_CUBIC if k > 1 else cv2.INTER_AREA)
+    if gray.shape[0] < SMALL_LINE:
+        gray = same
+    if edge_width(same) <= BLURRED_EDGE:
+        return gray
+    h = gray.shape[0]
+    soft = cv2.GaussianBlur(gray.astype(np.float32), (0, 0), 0.012 * h)  # the noise is not to be sharpened too
+    sharp = np.clip(5 * soft - 4 * cv2.GaussianBlur(soft, (0, 0), 0.06 * h), 0, 255)
+    low, high = np.percentile(sharp, (1, 99))
+    return np.clip((sharp - low) * 255 / max(1.0, high - low), 0, 255).astype(np.uint8)
+
+
 @per_image
 def ink_box(gray: np.ndarray) -> tuple[np.ndarray, int, int, int, int] | None:
-    """The line as the model sees it, white ink on black, and (left, top, right, bottom) of its ink with a rim
-    of 4 px; None when there is no ink."""
+    """The line as the model sees it (see clear_line), white ink on black, and (left, top, right, bottom) of its ink
+    with a rim of 4 px; None when there is no ink."""
+    gray = clear_line(gray)
     if gray.mean() > 127:
         _, binary = cv2.threshold(gray, 0, 255, cv2.THRESH_BINARY_INV + cv2.THRESH_OTSU)
     else:
@@ -130,7 +165,6 @@ def ink_box(gray: np.ndarray) -> tuple[np.ndarray, int, int, int, int] | None:
     return binary, max(0, x - 4), max(0, y - 4), min(gray.shape[1], x + w + 4), min(gray.shape[0], y + h + 4)
 
 
-@per_image
 def model_input(gray: np.ndarray, height: int, width: int) -> np.ndarray:
     """The line scaled into the middle of a height x width canvas, white ink on black."""
     canvas = np.zeros((height, width), dtype=np.uint8)
