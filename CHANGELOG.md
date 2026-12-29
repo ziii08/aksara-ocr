@@ -6,6 +6,19 @@ versions follow [Semantic Versioning](https://semver.org/) for the code and the 
 
 ## [Unreleased]
 
+### Added
+- Training lines as small as 14 px and out of focus (`SMALL_RATIO`, `BLUR_RATIO`). Until now nearly all of them were
+  replaced by the undamaged line. No model has been trained with them yet.
+- `eval/small_print.py` measures how small and how blurred print may be.
+
+### Changed
+- Lens asks for one unsure letter of a line at a time, so it is clear which letter the answers belong to.
+
+### Fixed
+- Small and blurred print: lines are enlarged and, when their edges are soft, sharpened before they turn black and
+  white. Print of 14 px: Sundanese 85 -> 95%, Javanese 54 -> 68%; blurred print: 82 -> 93% and 63 -> 68% (chars
+  correct over all fonts, docs/EVALUATION.md).
+
 ## [2.12.0] - 2026-12-29
 
 The models are those of 2.9.0.

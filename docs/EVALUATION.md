@@ -58,6 +58,7 @@ edge, photo of a screen. `--script-auto` lets the pipeline choose the script as 
 
 ## Other benches
 
+- `eval/small_print.py`: how small and how blurred print may be, in every font (table below).
 - `eval/seg_bench.py`: line finding on dense paragraphs of 1–12 lines.
 - `eval/space_bench.py`: Sundanese word spaces at the points where long lines are cut.
 - `tools/lint_labels.py`: training text against the writing rules.
@@ -69,6 +70,28 @@ both scripts, NusaAksara chars (all lines and printed lines) do not drop (the 95
 change stays above −0.1 points), exact does not drop, the stress
 test on unseen fonts does not drop, and short lines/single letters are not lost. Report the numbers
 in the pull request.
+
+## Small and blurred print
+
+`eval/small_print.py`: three held-out lines per font (29 Javanese, 23 Sundanese fonts), as a photo with uneven light,
+noise and JPEG. Size is the height of the ink of a line, blur the radius as a share of it. Chars correct in percent
+with the V2.9 models, before and after lines are enlarged and sharpened ahead of the black-and-white step
+(`clear_line`):
+
+| size, px | blur | Jawa before | after | Sunda before | after |
+|---:|---:|---:|---:|---:|---:|
+| 60 | 0.02 | 92.7 | 92.7 | 99.7 | 99.7 |
+| 32 | 0.02 | 89.4 | 91.8 | 99.2 | 99.5 |
+| 24 | 0.02 | 85.9 | 89.5 | 97.9 | 99.4 |
+| 18 | 0.02 | 71.7 | 83.8 | 94.7 | 98.5 |
+| 14 | 0.02 | 53.6 | 68.1 | 85.3 | 94.8 |
+| 60 | 0.06 | 62.9 | 68.2 | 82.2 | 93.4 |
+| 32 | 0.06 | 57.4 | 65.1 | 78.1 | 92.1 |
+| 60 | 0.09 | 22.4 | 41.7 | 12.1 | 68.0 |
+| 32 | 0.09 | 19.9 | 40.4 | 5.7 | 59.5 |
+
+Real lines stay the same within 0.1 points: dev set 98.91 -> 98.89 (285 lines), NusaAksara (report only, every fourth
+image) Jawa 90.80 -> 90.80, Sunda 96.44 -> 96.49.
 
 ## Training runs after V2.5 (Javanese, not released)
 
