@@ -14,9 +14,12 @@ that one photo with its text; this small [Cloudflare Worker](https://developers.
 ```bash
 cd receiver
 npx wrangler@4 login     # once
-npx wrangler@4 deploy    # prints the address: python web/build.py --receiver <address>
-cd .. && python tools/fetch_corrections.py            # -> outputs/received/
+npx wrangler@4 deploy    # the Worker, without an address of its own
+cd address && npx wrangler@4 pages deploy   # its address: python web/build.py --receiver https://<project>.pages.dev
+cd ../.. && python tools/fetch_corrections.py            # -> outputs/received/
 python tools/export_corrections.py --src outputs/received --out outputs/received/lines
 ```
+
+The address is a Pages project because some Indonesian providers block `*.workers.dev`.
 
 Look at every photo before using it: what arrives was written by strangers.

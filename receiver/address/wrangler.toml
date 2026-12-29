@@ -1,0 +1,8 @@
+# Some Indonesian providers block *.workers.dev, so the receiver is reached through a Pages project.
+name = "aksara-corrections"
+pages_build_output_dir = "public"
+compatibility_date = "2026-12-01"
+
+[[services]]
+binding = "RECEIVER"
+service = "aksara-corrections"
