@@ -53,9 +53,10 @@ jobs:
       - name: PyPI knows every classifier  # it refuses the upload otherwise, and twine does not check this
         run: python -c "import tomllib, trove_classifiers as t; c = tomllib.load(open('pyproject.toml', 'rb'))['project']['classifiers']; assert not set(c) - t.classifiers, set(c) - t.classifiers"
       - name: The wheel works outside the repository
+        # a published set: the files of a new default set are uploaded only after its pull request is merged
         run: |
           python -m venv /tmp/v && /tmp/v/bin/pip install -q dist/*.whl
-          cd /tmp && /tmp/v/bin/aksara-ocr --download --list-sets | grep v2
+          cd /tmp && /tmp/v/bin/python -m aksara_ocr.download --set v2.9 && /tmp/v/bin/aksara-ocr --list-sets | grep v2.9
 
   commits:
     # Dependabot cannot add a sign-off; its pull requests are checked by the other jobs.
