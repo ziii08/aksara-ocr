@@ -13,7 +13,7 @@ from threading import Lock
 import cv2
 import numpy as np
 
-from . import decode, script_filter
+from . import decode, layout, script_filter
 from .measure import per_image, remember, round_morphology
 from .models import get_model
 from .orthography import JAWA_BASE, JAWA_HAS_VOWEL
@@ -317,7 +317,8 @@ def body_height(mask: np.ndarray) -> float:
         return 0.0
     hs, areas = st[1:, cv2.CC_STAT_HEIGHT].astype(float), st[1:, cv2.CC_STAT_AREA].astype(float)
     big = hs[areas >= np.percentile(areas, 50)]
-    return float(np.median(big)) if big.size else 0.0
+    tall = float(np.median(big))
+    return tall if tall >= 3 else layout.letter_height(mask)  # more specks of dust than letters
 
 
 def letter_count(mask: np.ndarray, body: float, k: float = 0.5) -> int:
@@ -946,8 +947,36 @@ def prepare(gray: np.ndarray, prep: tuple[str, ...]) -> tuple[np.ndarray, int, i
     if "light" in prep:
         gray = flatten_light(gray)
     if "frame" in prep:
-        gray = clear_wedges(gray)
+        gray = clear_rules(clear_wedges(gray))
     return gray, fx, fy, dotted
+
+
+def clear_rules(gray: np.ndarray) -> np.ndarray:
+    """Remove printed frames and long upright rules: they fill the empty rows between the lines."""
+    if min(gray.shape) < PAGE_MIN:
+        return gray
+    ink, gone = _ink_mask(gray), np.zeros(gray.shape, bool)
+    for _ in range(3):  # a frame of several lines, or several boxes
+        ring = layout.frame(ink & ~gone)
+        if ring is None:
+            break
+        gone |= ring
+    rules = layout.upright_rules(ink & ~gone, layout.letter_height(ink & ~gone))
+    if rules is not None:
+        gone |= rules
+    if not gone.any():
+        return gray
+    out = gray.copy()
+    out[gone] = 255 if bright_background(gray) else 0
+    return out
+
+
+def unbend(gray: np.ndarray) -> tuple[np.ndarray, np.ndarray | None]:
+    """The page with its bent lines made straight, and how far down each pixel lay before (None: not bent)."""
+    down = layout.bend(_ink_mask(gray)) if min(gray.shape) >= PAGE_MIN else None
+    if down is None:
+        return gray, None
+    return layout.shifted(gray, down, 255 if bright_background(gray) else 0, cv2.INTER_CUBIC), down
 
 
 def noise_lines(lines: list[dict]) -> list[bool]:
@@ -1102,14 +1131,16 @@ def turn_image(gray: np.ndarray, angle: float, fill: int | None = None) -> tuple
     return cv2.warpAffine(gray, m, (nw, nh), flags=cv2.INTER_CUBIC, borderValue=fill), cv2.invertAffineTransform(m)
 
 
-def clean_page(gray: np.ndarray, mode: str, prep: tuple[str, ...]) -> tuple[tuple, list[tuple[int, int]], np.ndarray | None]:
+def clean_page(gray: np.ndarray, mode: str, prep: tuple[str, ...]
+               ) -> tuple[tuple, list[tuple[int, int]], np.ndarray | None, np.ndarray | None]:
     """The cleaned image (see prepare), the row spans of its lines, and the way back to the image that
-    came in if the page was turned; the same for every script."""
-    page, back = prepare(gray, prep), None
+    came in: how far its lines were bent, and the matrix if it was turned; the same for every script."""
+    page, down, back = prepare(gray, prep), None, None
     if mode == "auto":
         level, back = straighten(page[0])
+        level, down = unbend(level)
         page = (level, *page[1:])
-    return page, find_lines(page[0], mode), back
+    return page, find_lines(page[0], mode), down, back
 
 
 def seam_has_space(ocr: OCR, line: np.ndarray, left: int, right: int) -> bool:
@@ -1134,7 +1165,7 @@ def seam_has_space(ocr: OCR, line: np.ndarray, left: int, right: int) -> bool:
 def run_pipeline(gray: np.ndarray, script: str, set_key: str, mode: str, debug: bool,
                  prep: tuple[str, ...] = (), only_aksara: bool = True, page: tuple | None = None) -> dict:
     """page = clean_page(gray, mode, prep) when it is already known (both scripts read the same page)."""
-    (gray, fx, fy, dotted), spans_y, back = page or clean_page(gray, mode, prep)
+    (gray, fx, fy, dotted), spans_y, down, back = page or clean_page(gray, mode, prep)
     ocr = get_model(set_key, script)
     lines_out, all_lines_text = [], []
     for (y0, y1) in spans_y:
@@ -1215,6 +1246,9 @@ def run_pipeline(gray: np.ndarray, script: str, set_key: str, mode: str, debug: 
         line.pop("_p", None)
         line.pop("_n", None)
         for b in _boxes(line):
+            if down is not None:
+                x, y = int(b[0] + b[2] / 2), int(b[1] + b[3] / 2)
+                b[1] += float(down[min(max(y, 0), down.shape[0] - 1), min(max(x, 0), down.shape[1] - 1)])
             if back is not None:
                 _move_box(b, back)
             b[0] += fx
