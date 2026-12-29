@@ -26,6 +26,7 @@ JUNK_CONF = 0.45         # auto mode: a line read this unsure next to good lines
 JUNK_HEIGHT = 0.7        # ... if it is also lower than this x the tallest good line
 LOW_CONF = 0.60          # characters below this are flagged in the UI
 ALT_CONF = 0.05  # an unsure letter may be something else that is at least this probable
+DOUBLED = frozenset("꧈꧉꧊꧋.,:!?")  # printed twice now and then, but more often one mark read twice: always asked for
 SUNDA_SPACE_GAP = 0.35   # gap between chunks >= this * line height -> word space (Sunda only)
 # cleanup: "focus" (crop to bright panel), "frame" (edge bars, page borders), "dots" (halftone background, specks),
 # "light" (uneven lighting)
@@ -434,11 +435,15 @@ def text_cells(ocr: OCR, labels: list[str], xs: list[float], low: dict[int, list
     """Group the line's labels into letters with their marks (taling waits for its letter, a
     pasangan joins the letter before) and give each group the x where the model read it and what
     else it may be. low: index of an unsure label -> the labels it may be instead ("" = nothing
-    there); an unsure space is no unsure letter. None when the groups do not spell exactly the line text."""
+    there); an unsure space is no unsure letter, the second of two equal punctuation marks always is
+    one. None when the groups do not spell exactly the line text."""
     groups, pending = [], []
+    chars = [ocr.label_to_char.get(lab, "") for lab in labels]
     for k, (lab, x) in enumerate(zip(labels, xs)):
-        item = (lab, x, low.get(k, []) if lab != "space" else [])
-        ch = ocr.label_to_char.get(lab, "")
+        alts, ch = low.get(k, []) if lab != "space" else [], chars[k]
+        if ch in DOUBLED and chars[k - 1:k] == [ch] and chars[k - 2:k - 1] != [ch] and chars[k + 1:k + 2] != [ch]:
+            alts = [*alts, ""]
+        item = (lab, x, alts)
         if lab in ("taling", "dirga_mure") and (not groups or _has_vowel(groups[-1])):
             pending.append(item)  # drawn before the next letter (normalize_jawa_label_order)
         elif _is_base(ch) and not (groups and groups[-1][-1][0] == "pangkon") or not groups:

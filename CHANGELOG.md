@@ -6,6 +6,9 @@ versions follow [Semantic Versioning](https://semver.org/) for the code and the 
 
 ## [Unreleased]
 
+### Changed
+- Lens also asks about the second of two equal punctuation marks (꧉꧉): it is more often one mark read twice.
+
 ## [3.0.0] - 2026-12-29
 
 ### Added
