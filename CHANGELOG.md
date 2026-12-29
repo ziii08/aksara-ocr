@@ -12,6 +12,14 @@ versions follow [Semantic Versioning](https://semver.org/) for the code and the 
 - Two example images in Lens for visitors without a photo at hand ("No photo yet? Try an example").
 - An ID / EN button in Lens. It switches in place, so the photo and the corrected text stay, and is remembered.
 
+### Changed
+- Reading takes about a third less time in the browser version, with the same result to the last digit on 544 test
+  images. Redmi Note 11 (2022), median: a 12-megapixel photo 6.6 -> 4.5 s, small pictures 3.5 -> 2.5 s, opening the page
+  again 13.5 -> 12 s.
+
+### Fixed
+- Lens on a phone no longer tells to drag an image or to press Ctrl+V.
+
 ## [2.10.0] - 2026-12-28
 
 The models are those of 2.9.0.
