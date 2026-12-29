@@ -420,7 +420,7 @@ def _is_base(ch: str) -> bool:
 
 
 def _has_vowel(group: list) -> bool:
-    for lab, _ in reversed(group):
+    for lab, _, _ in reversed(group):
         if lab in JAWA_BASE:
             return False
         if lab in JAWA_HAS_VOWEL:
@@ -428,24 +428,26 @@ def _has_vowel(group: list) -> bool:
     return True
 
 
-def text_cells(ocr: OCR, labels: list[str], xs: list[float]) -> list[tuple[str, float]] | None:
+def text_cells(ocr: OCR, labels: list[str], xs: list[float], low: set[int]) -> list[tuple[str, float, bool]] | None:
     """Group the line's labels into letters with their marks (taling waits for its letter, a
-    pasangan joins the letter before) and give each group the x where the model read it.
+    pasangan joins the letter before) and give each group the x where the model read it and whether
+    one of its labels is in low (indices the model is unsure of; an unsure space marks no letter).
     None when the groups do not spell exactly the line text."""
     groups, pending = [], []
-    for lab, x in zip(labels, xs):
+    for k, (lab, x) in enumerate(zip(labels, xs)):
+        item = (lab, x, k in low and lab != "space")
         ch = ocr.label_to_char.get(lab, "")
         if lab in ("taling", "dirga_mure") and (not groups or _has_vowel(groups[-1])):
-            pending.append((lab, x))  # drawn before the next letter (normalize_jawa_label_order)
+            pending.append(item)  # drawn before the next letter (normalize_jawa_label_order)
         elif _is_base(ch) and not (groups and groups[-1][-1][0] == "pangkon") or not groups:
-            groups.append(pending + [(lab, x)])
+            groups.append(pending + [item])
             pending = []
         else:
-            groups[-1].append((lab, x))
+            groups[-1].append(item)
     if pending:
         groups.append(pending)
-    cells = [(ocr.to_unicode([l for l, _ in g]), float(np.mean([x for _, x in g]))) for g in groups]
-    return cells if "".join(t for t, _ in cells) == ocr.to_unicode(labels) else None
+    cells = [(ocr.to_unicode([l for l, _, _ in g]), float(np.mean([x for _, x, _ in g])), any(u for _, _, u in g)) for g in groups]
+    return cells if "".join(t for t, _, _ in cells) == ocr.to_unicode(labels) else None
 
 
 def _run_center(ids: np.ndarray, t: int) -> float:
@@ -1194,7 +1196,7 @@ def run_pipeline(gray: np.ndarray, script: str, set_key: str, mode: str, debug: 
             line = remove_specks(line)
         spans = chunks_with_boxes(line) if mode == "app" else \
             split_long_line(line, MAX_LINE_ASPECT * ocr.w / 512) if mode == "auto" else [(0, line.shape[1])]
-        chunk_out, labels_line, prev_right, xs_line = [], [], None, []
+        chunk_out, labels_line, prev_right, xs_line, low = [], [], None, [], set()
         for (cx0, cx1) in spans:
             crop = line[:, cx0:cx1]
             r = recognize(ocr, crop, debug)
@@ -1207,6 +1209,7 @@ def run_pipeline(gray: np.ndarray, script: str, set_key: str, mode: str, debug: 
                     xs_line.append((prev_right + nxt) / 2)
             if ext is not None:
                 prev_right = cx0 + ext[1]
+            low |= {len(labels_line) + c["pos"] for c in r["low"]}
             labels_line.extend(r["labels"])
             steps, to_crop = r.pop("steps"), canvas_to_crop(ocr, crop)
             if steps is not None and to_crop is not None:
@@ -1231,7 +1234,7 @@ def run_pipeline(gray: np.ndarray, script: str, set_key: str, mode: str, debug: 
                     "aksara": None if p_aksara is None else round(p_aksara, 3),
                     "conf": round(float(np.mean(confs)), 3) if confs else 0.0, "chunks": chunk_out}
         inks = [c["ink"] for c in chunk_out if "ink" in c]
-        cells = text_cells(ocr, labels_line, xs_line) if inks and not np.isnan(xs_line).any() else None
+        cells = text_cells(ocr, labels_line, xs_line, low) if inks and not np.isnan(xs_line).any() else None
         if cells:
             # each letter owns the stretch of the line halfway to its neighbours
             ix0, ix1 = min(b[0] for b in inks), max(b[0] + b[2] for b in inks)
@@ -1240,12 +1243,12 @@ def run_pipeline(gray: np.ndarray, script: str, set_key: str, mode: str, debug: 
                 cells.pop(0)
             while cells and not cells[-1][0].strip():
                 cells.pop()
-            mids = [min(max(x, ix0), ix1) for _, x in cells]
+            mids = [min(max(x, ix0), ix1) for _, x, _ in cells]
             for k in range(1, len(mids)):
                 mids[k] = max(mids[k], mids[k - 1])
             edges = [ix0] + [(a + b) / 2 for a, b in zip(mids, mids[1:])] + [ix1]
-            out_line["cells"] = [{"t": t, "box": [edges[k], iy0, max(1.0, edges[k + 1] - edges[k]), iy1 - iy0]}
-                                 for k, (t, _) in enumerate(cells)]
+            out_line["cells"] = [{"t": t, "box": [edges[k], iy0, max(1.0, edges[k + 1] - edges[k]), iy1 - iy0], "low": u}
+                                 for k, (t, _, u) in enumerate(cells)]
         lines_out.append(out_line)
     if only_aksara:
         # Latin and other non-aksara text on the page (menus, dates, captions): see script_filter.py
