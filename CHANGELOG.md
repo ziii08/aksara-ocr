@@ -18,6 +18,13 @@ versions follow [Semantic Versioning](https://semver.org/) for the code and the 
   again 13.5 -> 12 s.
 
 ### Fixed
+- Whole book pages: 81 -> 91% of the characters on 76 scanned pages of 38 books that were not looked at while
+  working on this. Single lines are read as before.
+  - A block of many lines got a margin of 15% of its own height, so that lines next to it were read twice.
+  - One short line no longer keeps a block of tight lines from being cut, and what is left uncut is cut at the
+    line distance of the page.
+  - Printed frames around the text and the dark fold of a book are removed before lines are looked for.
+  - Lines that bend towards the spine of a book are made straight; the highlighting in Lens follows the bend.
 - Lens on a phone no longer tells to drag an image or to press Ctrl+V.
 
 ## [2.10.0] - 2026-12-28

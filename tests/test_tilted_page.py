@@ -24,7 +24,7 @@ def photo(img, angle, margin=60):
 
 @pytest.mark.parametrize("angle", [-4, -2, 0, 2, 4])
 def test_lines_of_a_tilted_page_stay_apart(angle):
-    (level, *_), spans, back = pipeline.clean_page(photo(page(), angle), "auto", pipeline.DEFAULT_PREP)
+    (level, *_), spans, _, back = pipeline.clean_page(photo(page(), angle), "auto", pipeline.DEFAULT_PREP)
     # a corner of the table may be left as a strip at the top or bottom; the models drop it
     text = [(a, b) for a, b in spans if a > 0 and b < level.shape[0]]
     assert len(text) == 5 and all(b - a < 80 for a, b in text)
@@ -33,7 +33,7 @@ def test_lines_of_a_tilted_page_stay_apart(angle):
 
 def test_tilt_is_measured_and_points_go_back():
     img = photo(page(), 3)
-    (level, fx, fy, _), spans, back = pipeline.clean_page(img, "auto", pipeline.DEFAULT_PREP)
+    (level, fx, fy, _), spans, _, back = pipeline.clean_page(img, "auto", pipeline.DEFAULT_PREP)
     assert abs(pipeline.page_tilt(pipeline.prepare(img, pipeline.DEFAULT_PREP)[0]) - 3) <= 0.5
     middle = (spans[2][0] + spans[2][1]) / 2  # the third of five lines runs through the middle of the page
     x, y = back @ (level.shape[1] / 2, middle, 1.0)
