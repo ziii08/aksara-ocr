@@ -12,14 +12,14 @@ and the image is not uploaded ([how it is built](https://github.com/ziii08/aksar
 ## Examples
 
 **A Javanese book page**, public domain, from a book the model was not trained on. Two of three lines are read exactly;
-in the third the faint first letter (ꦱ) is missed.
+in the second the full stop (꧉) comes out twice.
 
 ![Three lines of a scanned Javanese book, and the same lines highlighted](https://raw.githubusercontent.com/ziii08/aksara-ocr/main/docs/images/jawa-book.jpg)
 
 ```
 ꧋ꦱꦤꦗꦤ꧀ꦗꦸꦫꦁꦔꦺꦗꦼꦫꦺꦴꦭꦤ꧀ꦚꦩꦂꦫꦶꦧꦔꦼꦠ꧀ꦲꦺꦮꦢꦺꦤꦺꦲꦺꦴꦫꦢꦶꦥꦶꦏꦶꦂ꧉
-ꦱꦪꦃꦲꦺꦴꦫꦏꦲꦺꦠꦸꦁ꧉ꦱꦶꦁꦢꦶꦥꦤ꧀ꦢꦼꦁꦩꦸꦁꦕꦼꦩ꧀ꦥꦺꦤꦺ꧈ꦏꦁꦩꦲꦸꦤꦺꦏꦠꦿꦶꦮꦭ꧀
-ꦲꦶꦏꦶꦏꦼꦠꦼꦩꦸꦩꦤꦺꦃ꧉
+ꦱꦪꦃꦲꦺꦴꦫꦏꦲꦺꦠꦸꦁ꧉꧉ꦱꦶꦁꦢꦶꦥꦤ꧀ꦢꦼꦁꦩꦸꦁꦕꦼꦩ꧀ꦥꦺꦤꦺ꧈ꦏꦁꦩꦲꦸꦤꦺꦏꦠꦿꦶꦮꦭ꧀
+ꦱꦲꦶꦏꦶꦏꦼꦠꦼꦩꦸꦩꦤꦺꦃ꧉
 ```
 
 **A tilted page in Sundanese** (made-up photo). All four lines are read exactly.
