@@ -7,15 +7,17 @@ from __future__ import annotations
 
 import base64
 import unicodedata
+from functools import cache
 from threading import Lock
 
 import cv2
 import numpy as np
 
 from . import decode, script_filter
+from .measure import per_image, remember, round_morphology
 from .models import get_model
 from .orthography import JAWA_BASE, JAWA_HAS_VOWEL
-from .recognizer import OCR, background_is_bright, otsu_threshold
+from .recognizer import OCR, background_is_bright, ink_box, otsu_threshold
 
 _lock = Lock()  # TFLite interpreters are not thread-safe
 
@@ -122,6 +124,7 @@ def chunks_with_boxes(line: np.ndarray) -> list[tuple[int, int]]:
     return segs if len(segs) > 1 else whole
 
 
+@per_image
 def segmentation_mask(gray: np.ndarray) -> np.ndarray:
     """Ink mask for finding lines only (reading uses the image itself). Photos of screens carry
     moire: thin wavy lines over the whole page, so no row looks empty and all lines merge. When the
@@ -133,7 +136,7 @@ def segmentation_mask(gray: np.ndarray) -> np.ndarray:
     stroke = 2 * float(np.median(dist[dist > 0]))
     if stroke >= 3.5:
         k = max(3, int(round(stroke * 0.6)) | 1)
-        mask = cv2.morphologyEx(mask, cv2.MORPH_OPEN, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (k, k)))
+        mask = round_morphology(mask, cv2.MORPH_OPEN, k)
     return mask.astype(bool)
 
 
@@ -357,27 +360,22 @@ def split_long_line(line: np.ndarray, max_aspect: float | None = None) -> list[t
     return list(zip(edges, edges[1:]))
 
 
+@per_image
 def ink_extent(img: np.ndarray) -> tuple[int, int] | None:
     """Leftmost/rightmost ink column, for measuring word gaps between chunks."""
     otsu = otsu_threshold(img)
     mask = img <= otsu if background_is_bright(img) else img > otsu
-    cols = np.where(mask.sum(axis=0) > 0)[0]
+    cols = np.where(mask.any(axis=0))[0]
     return (int(cols.min()), int(cols.max())) if cols.size else None
 
 
 # ------------------------------------------------------------------ recognition
 def canvas_to_crop(ocr: OCR, crop: np.ndarray):
     """x on the 512 px model input -> x in the crop. Same arithmetic as OCR.preprocess."""
-    if crop.mean() > 127:
-        _, binary = cv2.threshold(crop, 0, 255, cv2.THRESH_BINARY_INV + cv2.THRESH_OTSU)
-    else:
-        _, binary = cv2.threshold(crop, 15, 255, cv2.THRESH_BINARY)
-    pts = np.argwhere(binary > 15)
-    if pts.size == 0:
+    found = ink_box(crop)
+    if found is None:
         return None
-    (y0, x0), (y1, x1) = pts.min(axis=0), pts.max(axis=0)
-    left, right = max(0, x0 - 4), min(binary.shape[1], x1 + 5)
-    top, bottom = max(0, y0 - 4), min(binary.shape[0], y1 + 5)
+    _, left, top, right, bottom = found
     cw, ch = right - left, bottom - top
     scale = min((ocr.h - 12) / ch, (ocr.w - 20) / cw)
     nw = max(1, int(cw * scale))
@@ -482,11 +480,12 @@ def recognize(ocr: OCR, crop: np.ndarray, want_debug: bool) -> dict:
 
 
 # ------------------------------------------------------------------ whole-image cleanup (before segmentation)
+@per_image
 def bright_background(gray: np.ndarray) -> bool:
     """Ink is the minority class. Falls back to the border test only when the two Otsu
     classes are about even. (The border-only test of the app fails when a crop keeps a
     dark screen edge or shadow along its border.)"""
-    frac_bright = float((gray > otsu_threshold(gray)).mean())
+    frac_bright = np.count_nonzero(gray > otsu_threshold(gray)) / gray.size
     if frac_bright >= 0.6:
         return True
     if frac_bright <= 0.4:
@@ -500,14 +499,11 @@ def clear_frame(gray: np.ndarray) -> np.ndarray:
     the bars are read as extra characters at the start/end of a line, and a bar spanning all
     rows merges every line of a paragraph into one. Tuned on NusaAksara (tight crops whose
     glyphs often touch the top+bottom edge): neutral there (75.22 -> 75.21% Jawa)."""
-    otsu = otsu_threshold(gray)
-    bright = bright_background(gray)
-    mask = (gray <= otsu) if bright else (gray > otsu)
-    n, lab, st, _ = cv2.connectedComponentsWithStats(mask.astype(np.uint8), 8)
     h, w = gray.shape
-    touching = set(np.unique(np.concatenate([lab[0], lab[-1], lab[:, 0], lab[:, -1]]))) - {0}
+    st = _ink_parts(gray)
+    at_side = (st[:, 0] == 0) | (st[:, 1] == 0) | (st[:, 0] + st[:, 2] == w) | (st[:, 1] + st[:, 3] == h)
     drop = []
-    for i in touching:
+    for i in np.flatnonzero(at_side[1:]) + 1:
         x, y, bw, bh, area = (int(v) for v in st[i])
         left_or_right = x == 0 or x + bw == w
         top_or_bottom = y == 0 or y + bh == h
@@ -520,7 +516,8 @@ def clear_frame(gray: np.ndarray) -> np.ndarray:
     if not drop:
         return gray
     out = gray.copy()
-    out[np.isin(lab, drop)] = 255 if bright else 0
+    _, lab, _, _ = cv2.connectedComponentsWithStats(_ink_mask(gray).astype(np.uint8), connectivity=8)
+    out[np.isin(lab, drop)] = 255 if bright_background(gray) else 0
     return out
 
 
@@ -792,15 +789,21 @@ def focus_content(gray: np.ndarray) -> tuple[np.ndarray, int, int]:
     return gray[y0:y1, x0:x1], x0, y0
 
 
+@per_image
 def _ink_mask(gray: np.ndarray) -> np.ndarray:
     otsu = otsu_threshold(gray)
     return gray <= otsu if bright_background(gray) else gray > otsu
 
 
+@per_image
+def _ink_parts(gray: np.ndarray) -> np.ndarray:
+    """OpenCV's stats (x, y, width, height, area) of the connected pieces of ink; row 0 is the background."""
+    return cv2.connectedComponentsWithStats(_ink_mask(gray).astype(np.uint8), connectivity=8)[2]
+
+
 def _dot_density(gray: np.ndarray) -> float:
     """isolated ink dots of at most 6 px, per 1000 px"""
-    _, _, st, _ = cv2.connectedComponentsWithStats(_ink_mask(gray).astype(np.uint8), connectivity=8)
-    return float((st[1:, cv2.CC_STAT_AREA] <= 6).sum()) / gray.size * 1000
+    return float((_ink_parts(gray)[1:, cv2.CC_STAT_AREA] <= 6).sum()) / gray.size * 1000
 
 
 def remove_dots(gray: np.ndarray, limit: float | None = None) -> np.ndarray:
@@ -851,11 +854,12 @@ def flatten_light(gray: np.ndarray) -> np.ndarray:
     if f > 1:
         small = cv2.resize(cv2.dilate(g, np.ones((f, f), np.uint8)), (w // f, h // f), interpolation=cv2.INTER_NEAREST)
     k = (k // f) | 1
-    kernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (k, k))
-    bg = cv2.GaussianBlur(cv2.morphologyEx(small, cv2.MORPH_CLOSE, kernel), (0, 0), k / 4)
+    bg = cv2.GaussianBlur(round_morphology(small, cv2.MORPH_CLOSE, k), (0, 0), k / 4)
     if f > 1:
         bg = cv2.resize(bg, (w, h), interpolation=cv2.INTER_LINEAR)
-    flat = np.clip(g.astype(np.float32) / np.maximum(bg.astype(np.float32), 1) * 255, 0, 255).astype(np.uint8)
+    share = np.divide(g, np.maximum(bg, 1), dtype=np.float32)  # in place from here on: a page has millions of pixels
+    share *= 255
+    flat = np.minimum(share, 255, out=share).astype(np.uint8)
     return flat if bright else 255 - flat
 
 
@@ -863,16 +867,19 @@ PAGE_MIN = 200  # px; a smaller image is a cut-out line, whose letters may fill 
 WEDGE, WEDGE_DEPTH = 0.25, 0.35  # shares of the image: shortest wedge along a side, deepest into the page
 
 
-def _dark_from_side(mask: np.ndarray) -> np.ndarray:
-    """Ink that runs from the left side into the image, where it does so along a good part of that side."""
+def _dark_from_side(mask: np.ndarray) -> np.ndarray | None:
+    """Ink that runs from the left side into the image, where it does so along a good part of that side
+    (None: nowhere)."""
     h, w = mask.shape
+    if np.count_nonzero(mask[:, 0]) < WEDGE * h:
+        return None
     depth = np.where(mask.all(axis=1), w, np.argmin(mask, axis=1))  # ink pixels from the side, per row
     edges = np.flatnonzero(np.diff(np.concatenate([[0], (depth > 0).astype(np.int8), [0]])))
     long = np.zeros(h, bool)
     for a, b in zip(edges[::2], edges[1::2]):
         long[a:b] = b - a >= WEDGE * h
     depth = np.where(long & (depth <= WEDGE_DEPTH * w), depth, 0)
-    return np.arange(w)[None, :] < depth[:, None]
+    return np.arange(w)[None, :] < depth[:, None] if depth.any() else None
 
 
 def clear_wedges(gray: np.ndarray) -> np.ndarray:
@@ -884,8 +891,11 @@ def clear_wedges(gray: np.ndarray) -> np.ndarray:
     if min(h, w) < PAGE_MIN:
         return gray
     m = _ink_mask(gray)
-    dark = _dark_from_side(m) | _dark_from_side(m[:, ::-1])[:, ::-1] | _dark_from_side(m.T).T \
-        | _dark_from_side(m[::-1].T).T[::-1]
+    dark = np.zeros((h, w), bool)
+    for turned, view in ((m, dark), (m[:, ::-1], dark[:, ::-1]), (m.T, dark.T), (m[::-1].T, dark[::-1].T)):
+        found = _dark_from_side(turned)
+        if found is not None:
+            view |= found
     if not dark.any():
         return gray
     rim = 2 * max(1, min(h, w) // 300) + 1  # its blurred edge
@@ -984,6 +994,7 @@ def page_tilt(gray: np.ndarray) -> float:
     ink = cv2.resize(_ink_mask(gray).astype(np.float32), None, fx=f, fy=f, interpolation=cv2.INTER_AREA)
     h, w = ink.shape
 
+    @cache
     def sharpness(angle: float) -> float:
         m = cv2.getRotationMatrix2D((w / 2, h / 2), angle, 1.0)
         return float((np.diff(cv2.warpAffine(ink, m, (w, h)).sum(axis=1)) ** 2).sum())
@@ -1187,13 +1198,16 @@ def run_pipeline(gray: np.ndarray, script: str, set_key: str, mode: str, debug: 
 
 def decode_image(data_url: str) -> np.ndarray:
     raw = np.frombuffer(base64.b64decode(data_url.split(",", 1)[-1]), np.uint8)
-    img = cv2.imdecode(raw, cv2.IMREAD_UNCHANGED)
+    jpeg = raw[:2].tobytes() == b"\xff\xd8"  # never transparent, and large when it comes from a phone: read once
+    img = cv2.imdecode(raw, cv2.IMREAD_GRAYSCALE if jpeg else cv2.IMREAD_UNCHANGED)
     if img is None:
         raise ValueError("gambar tidak bisa dibaca")
     if img.ndim == 3 and img.shape[2] == 4:  # transparent PNG: flatten on white
         a = img[:, :, 3:4].astype(np.float32) / 255.0
         img = (img[:, :, :3] * a + 255 * (1 - a)).astype(np.uint8)
         return cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
+    if jpeg:
+        return img
     # IMREAD_UNCHANGED ignores the EXIF orientation of phone photos, the browser applies it:
     # decode again so the picture (and the crop the user drew on it) is upright
     return cv2.imdecode(raw, cv2.IMREAD_GRAYSCALE)
@@ -1287,13 +1301,17 @@ def read_page(gray: np.ndarray, script: str, scripts: list[str], set_key: str, m
     return res
 
 
+def shrink(gray: np.ndarray, scale: float) -> np.ndarray:
+    return cv2.resize(gray, None, fx=scale, fy=scale, interpolation=cv2.INTER_AREA)
+
+
 def read_any_angle(gray: np.ndarray, script: str, scripts: list[str], set_key: str, mode: str, prep: tuple[str, ...],
                    only_aksara: bool, debug: bool, turn: bool = True) -> dict:
     """Read an image; when its text is not level, turn it first (unless turn is False)."""
     scale = 1.0
     if max(gray.shape) > MAX_SIDE:
         scale = MAX_SIDE / max(gray.shape)
-        gray = cv2.resize(gray, None, fx=scale, fy=scale, interpolation=cv2.INTER_AREA)
+        gray = shrink(gray, scale)
     res = read_page(gray, script, scripts, set_key, mode, prep, only_aksara, debug)
     points = _ink_points(gray) if turn and mode == "auto" and min(gray.shape) >= PAGE_MIN else None
     if points is not None:
@@ -1318,6 +1336,7 @@ def read_any_angle(gray: np.ndarray, script: str, scripts: list[str], set_key: s
     return res
 
 
+@remember()
 def ocr_image(gray: np.ndarray, script: str = "auto", set_key: str | None = None, mode: str = DEFAULT_MODE,
               prep: tuple[str, ...] = DEFAULT_PREP, only_aksara: bool = True, debug: bool = False,
               crop: dict | None = None) -> dict:

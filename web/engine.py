@@ -62,40 +62,25 @@ sys.modules["ai_edge_litert"] = types.ModuleType("ai_edge_litert")
 sys.modules["ai_edge_litert.interpreter"] = _litert
 import server  # noqa: E402  (lens/server.py)
 
-from aksara_ocr import pipeline  # noqa: E402
+from aksara_ocr import measure, pipeline  # noqa: E402
 
-steady: dict[tuple, object] = {}  # what does not depend on readings: done in the first run only
-
-
-prints: dict[tuple, tuple[str, np.ndarray]] = {}
-
-
-def fingerprint(a: np.ndarray) -> str:
-    """Hash of an image. The same piece of memory is hashed once: the pipeline never changes an image it was given,
-    and keeping the array here keeps its memory from being used again."""
-    where = (a.__array_interface__["data"][0], a.shape, a.strides, a.dtype.str)
-    if where not in prints:
-        prints[where] = (hashlib.sha1(np.ascontiguousarray(a)).hexdigest(), a)
-    return prints[where][0]
+steady: dict[tuple, tuple] = {}  # what does not depend on readings: done in the first run only
 
 
 def once(f):
+    """An image is known by its place in memory, which holds as long as everything that makes one is in the
+    list below: the next run then gets the very same image. (Hashing a 12 MP photo took 0.2 s on a phone.)"""
     def g(*args):
-        key = (f.__name__, *(fingerprint(a) if isinstance(a, np.ndarray) else a for a in args))
+        key = (f.__name__, *(measure.place(a) if isinstance(a, np.ndarray) else a for a in args))
         if key not in steady:
-            steady[key] = f(*args)
-        return steady[key]
+            steady[key] = (f(*args), args)  # keeping the images keeps their memory from being used again
+        return steady[key][0]
     return g
 
 
-server.decode_image = once(server.decode_image)
-pipeline.clean_page = once(pipeline.clean_page)
-pipeline.segmentation_mask = once(pipeline.segmentation_mask)
-pipeline.find_page = once(pipeline.find_page)
-pipeline.lay_flat = once(pipeline.lay_flat)
-pipeline.text_outside = once(pipeline.text_outside)
-pipeline.text_direction = once(pipeline.text_direction)
-pipeline.turn_to_text = once(pipeline.turn_to_text)
+for name in ("decode_image", "shrink", "find_page", "lay_flat", "text_outside", "clean_page", "_ink_points",
+             "text_direction", "turn_to_text"):
+    setattr(pipeline, name, once(getattr(pipeline, name)))
 
 
 class NotYet(Exception):
@@ -124,8 +109,8 @@ def line_once(f):
             result = f(ocr, crop, want_debug)
             if asked > before:
                 return result
-            steady[key] = result
-        return dict(steady[key])  # the pipeline adds and removes keys
+            steady[key] = result, None
+        return dict(steady[key][0])  # the pipeline adds and removes keys
     return g
 
 
@@ -138,7 +123,7 @@ def start(request: str) -> None:
     _request = json.loads(request)
     known.clear()
     steady.clear()
-    prints.clear()
+    measure.start_over()
 
 
 def step() -> str | None:

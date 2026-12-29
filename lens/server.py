@@ -23,9 +23,6 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from threading import Thread
 
-import cv2
-import numpy as np
-
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
 sys.path.insert(0, str(ROOT))
@@ -40,23 +37,9 @@ MAX_TRUTH = 20_000
 MAX_BODY = 40 * 1024 * 1024
 
 
-def decode_image(data_url: str) -> np.ndarray:
-    raw = np.frombuffer(base64.b64decode(data_url.split(",", 1)[-1]), np.uint8)
-    img = cv2.imdecode(raw, cv2.IMREAD_UNCHANGED)
-    if img is None:
-        raise ValueError("gambar tidak bisa dibaca")
-    if img.ndim == 3 and img.shape[2] == 4:  # transparent PNG: flatten on white
-        a = img[:, :, 3:4].astype(np.float32) / 255.0
-        img = (img[:, :, :3] * a + 255 * (1 - a)).astype(np.uint8)
-        return cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
-    # IMREAD_UNCHANGED ignores the EXIF orientation of phone photos, the browser applies it:
-    # decode again so the picture (and the crop the user drew on it) is upright
-    return cv2.imdecode(raw, cv2.IMREAD_GRAYSCALE)
-
-
 def handle_ocr(req: dict) -> dict:
     t0 = time.time()
-    gray = decode_image(req["image"])
+    gray = pipeline.decode_image(req["image"])
     sets = available_sets_map()
     set_key = req.get("model_set") if req.get("model_set") in sets else default_set()
     mode = req.get("mode", pipeline.DEFAULT_MODE)
@@ -104,7 +87,7 @@ def handle_correction(req: dict) -> dict:
         raise ValueError("aksara harus jawa atau sunda")
     if not isinstance(truth, str) or not truth.strip() or len(truth) > MAX_TRUTH:
         raise ValueError("teks koreksi kosong atau terlalu panjang")
-    decode_image(req["image"])  # refuse what is not an image before storing it
+    pipeline.decode_image(req["image"])  # refuse what is not an image before storing it
     name = save_image(req["image"], CORR_DIR)
     lines = pair_lines(req.get("lines", []), truth)
     entry = {"time": time.strftime("%Y-%m-%d %H:%M:%S"), "image": name, "script": script,

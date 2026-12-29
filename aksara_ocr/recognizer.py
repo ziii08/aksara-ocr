@@ -18,24 +18,28 @@ except ImportError:  # pragma: no cover
     Interpreter = tf.lite.Interpreter
 
 from . import orthography
+from .measure import per_image
 from .metrics import clean
 from .orthography import canonical_sort_jawa, normalize_jawa_label_order
 
 
 # Segmentation of the Flutter test app (port of its Dart code), the "app" mode of eval/nusaaksara_eval.py.
+@per_image
 def otsu_threshold(gray: np.ndarray) -> int:
     t, _ = cv2.threshold(gray, 0, 255, cv2.THRESH_BINARY + cv2.THRESH_OTSU)
     return int(t)
 
 
+@per_image
 def background_is_bright(gray: np.ndarray) -> bool:
     h, w = gray.shape
     sw = min(max(int(np.ceil(w * 0.05)), 2), 20)
     sh = min(max(int(np.ceil(h * 0.05)), 2), 20)
-    mask = np.zeros((h, w), dtype=bool)
-    mask[:sh, :] = mask[h - sh:, :] = True
-    mask[:, :sw] = mask[:, w - sw:] = True
-    return float(gray[mask].mean()) > 128.0
+    if h <= 2 * sh or w <= 2 * sw:  # all of it is border
+        return float(gray.mean()) > 128.0
+    inner = gray[sh:h - sh, :]
+    sides = (gray[:sh], gray[h - sh:], inner[:, :sw], inner[:, w - sw:])
+    return sum(int(s.sum()) for s in sides) / sum(s.size for s in sides) > 128.0
 
 
 def segment_into_lines(gray: np.ndarray) -> list[np.ndarray]:
@@ -112,6 +116,38 @@ def segment_line_vertically(line: np.ndarray) -> list[np.ndarray]:
     return segs if len(segs) > 1 else [trimmed]
 
 
+@per_image
+def ink_box(gray: np.ndarray) -> tuple[np.ndarray, int, int, int, int] | None:
+    """The line as the model sees it, white ink on black, and (left, top, right, bottom) of its ink with a rim
+    of 4 px; None when there is no ink."""
+    if gray.mean() > 127:
+        _, binary = cv2.threshold(gray, 0, 255, cv2.THRESH_BINARY_INV + cv2.THRESH_OTSU)
+    else:
+        _, binary = cv2.threshold(gray, 15, 255, cv2.THRESH_BINARY)
+    x, y, w, h = cv2.boundingRect(binary)
+    if not w:
+        return None
+    return binary, max(0, x - 4), max(0, y - 4), min(gray.shape[1], x + w + 4), min(gray.shape[0], y + h + 4)
+
+
+@per_image
+def model_input(gray: np.ndarray, height: int, width: int) -> np.ndarray:
+    """The line scaled into the middle of a height x width canvas, white ink on black."""
+    canvas = np.zeros((height, width), dtype=np.uint8)
+    found = ink_box(gray)
+    if found is None:
+        return canvas
+    binary, left, top, right, bottom = found
+    crop = binary[top:bottom, left:right]
+    ch, cw = crop.shape
+    scale = min((height - 12) / ch, (width - 20) / cw)
+    nw, nh = max(1, int(cw * scale)), max(1, int(ch * scale))
+    resized = cv2.resize(crop, (nw, nh), interpolation=cv2.INTER_AREA)
+    x, y = (width - nw) // 2, (height - nh) // 2
+    canvas[y: y + nh, x: x + nw] = resized
+    return canvas
+
+
 # --------------------------------------------------------------------------- model
 class OCR:
     def __init__(self, script: str, models: Path | str):
@@ -131,24 +167,7 @@ class OCR:
 
     def preprocess(self, gray: np.ndarray) -> np.ndarray:
         """Same as TFLiteOCR.preprocess_line in current_model_regression_eval.py."""
-        if gray.mean() > 127:
-            _, binary = cv2.threshold(gray, 0, 255, cv2.THRESH_BINARY_INV + cv2.THRESH_OTSU)
-        else:
-            _, binary = cv2.threshold(gray, 15, 255, cv2.THRESH_BINARY)
-        coords = np.argwhere(binary > 15)
-        canvas = np.zeros((self.h, self.w), dtype=np.uint8)
-        if coords.size == 0:
-            return canvas
-        (y0, x0), (y1, x1) = coords.min(axis=0), coords.max(axis=0)
-        p = 4
-        crop = binary[max(0, y0 - p): min(binary.shape[0], y1 + p + 1), max(0, x0 - p): min(binary.shape[1], x1 + p + 1)]
-        ch, cw = crop.shape
-        scale = min((self.h - 12) / ch, (self.w - 20) / cw)
-        nw, nh = max(1, int(cw * scale)), max(1, int(ch * scale))
-        resized = cv2.resize(crop, (nw, nh), interpolation=cv2.INTER_AREA)
-        x, y = (self.w - nw) // 2, (self.h - nh) // 2
-        canvas[y: y + nh, x: x + nw] = resized
-        return canvas
+        return model_input(gray, self.h, self.w)
 
     def predict(self, gray: np.ndarray) -> list[str]:
         x = self.preprocess(gray).reshape(1, self.h, self.w, 1).astype(np.float32) / 255.0
