@@ -318,7 +318,7 @@ def body_height(mask: np.ndarray) -> float:
     hs, areas = st[1:, cv2.CC_STAT_HEIGHT].astype(float), st[1:, cv2.CC_STAT_AREA].astype(float)
     big = hs[areas >= np.percentile(areas, 50)]
     tall = float(np.median(big))
-    return tall if tall >= 3 else layout.letter_height(mask)  # more specks of dust than letters
+    return tall if tall >= 3 else layout.letter_height(st, mask.shape[0])  # more specks of dust than letters
 
 
 def letter_count(mask: np.ndarray, body: float, k: float = 0.5) -> int:
@@ -830,6 +830,15 @@ def _ink_parts(gray: np.ndarray) -> np.ndarray:
     return cv2.connectedComponentsWithStats(_ink_mask(gray).astype(np.uint8), connectivity=8)[2]
 
 
+@per_image
+def _small_ink(gray: np.ndarray) -> tuple[np.ndarray, float]:
+    return layout.smaller(_ink_mask(gray))
+
+
+def _letter_height(gray: np.ndarray) -> float:
+    return layout.letter_height(_ink_parts(gray), gray.shape[0])
+
+
 def _dot_density(gray: np.ndarray) -> float:
     """isolated ink dots of at most 6 px, per 1000 px"""
     return float((_ink_parts(gray)[1:, cv2.CC_STAT_AREA] <= 6).sum()) / gray.size * 1000
@@ -955,17 +964,24 @@ def clear_rules(gray: np.ndarray) -> np.ndarray:
     """Remove printed frames and long upright rules: they fill the empty rows between the lines."""
     if min(gray.shape) < PAGE_MIN:
         return gray
-    ink, gone = _ink_mask(gray), np.zeros(gray.shape, bool)
+    (share, f), body = _small_ink(gray), _letter_height(gray)
+    ink = (share > 0.25).astype(np.uint8)
+    gone, motifs = np.zeros_like(ink), np.zeros_like(ink)
     for _ in range(3):  # a frame of several lines, or several boxes
-        ring = layout.frame(ink & ~gone)
-        if ring is None:
+        found = layout.frame(ink)
+        if found is None:
             break
-        gone |= ring
-    rules = layout.upright_rules(ink & ~gone, layout.letter_height(ink & ~gone))
+        ring, joined = found
+        (motifs if joined else gone)[ring], ink[ring] = 1, 0
+    rules = layout.upright_rules(ink, f * body)
     if rules is not None:
-        gone |= rules
-    if not gone.any():
+        gone[rules] = 1
+    if not (gone.any() or motifs.any()):
         return gray
+    gone, motifs = (cv2.resize(m, gray.shape[::-1], interpolation=cv2.INTER_NEAREST) > 0 for m in (gone, motifs))
+    if gone.any():
+        gone &= ~layout.letters_in(_ink_mask(gray), gone, body)
+    gone |= motifs
     out = gray.copy()
     out[gone] = 255 if bright_background(gray) else 0
     return out
@@ -973,9 +989,13 @@ def clear_rules(gray: np.ndarray) -> np.ndarray:
 
 def unbend(gray: np.ndarray) -> tuple[np.ndarray, np.ndarray | None]:
     """The page with its bent lines made straight, and how far down each pixel lay before (None: not bent)."""
-    down = layout.bend(_ink_mask(gray)) if min(gray.shape) >= PAGE_MIN else None
+    if min(gray.shape) < PAGE_MIN:
+        return gray, None
+    share, f = _small_ink(gray)
+    down = layout.bend(share, f * _letter_height(gray))
     if down is None:
         return gray, None
+    down = cv2.resize(down / f, gray.shape[::-1], interpolation=cv2.INTER_LINEAR)
     return layout.shifted(gray, down, 255 if bright_background(gray) else 0, cv2.INTER_CUBIC), down
 
 
