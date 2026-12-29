@@ -60,6 +60,10 @@ _litert = types.ModuleType("ai_edge_litert.interpreter")
 _litert.Interpreter = Interpreter
 sys.modules["ai_edge_litert"] = types.ModuleType("ai_edge_litert")
 sys.modules["ai_edge_litert.interpreter"] = _litert
+# lens/server.py also is the desktop server; what it needs for that takes a phone over a second to import
+_http = types.ModuleType("http.server")
+_http.BaseHTTPRequestHandler = _http.ThreadingHTTPServer = object
+sys.modules["http.server"] = _http
 import server  # noqa: E402  (lens/server.py)
 
 from aksara_ocr import measure, pipeline  # noqa: E402
