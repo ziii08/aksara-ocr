@@ -152,9 +152,11 @@
   .ln canvas { display: block; max-width: 100%; border-radius: 6px; }
   .ln .t { padding-top: 8px; font: 25px/1.7 var(--aksara); overflow-wrap: anywhere; outline: none; min-height: 44px; user-select: text; -webkit-user-select: text; }
   .ln .t:focus { box-shadow: 0 2px 0 var(--blue); }
-  .lowlist { display: none; padding: 4px 0 6px; font-size: 14px; color: var(--soft); }
-  .ln.sel .lowlist { display: block; }
-  .lowlist span { font: 19px/1.6 var(--aksara); color: var(--text); }
+  .choices:empty { display: none; }
+  .choices > div { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 6px 0; font-size: 14px; color: var(--soft); }
+  .choices button { min-width: 52px; height: 48px; padding: 0 14px; border: 2px solid var(--warn); border-radius: 14px; color: var(--text); }
+  .choices button.aksara { font: 24px/1.5 var(--aksara); }
+  .choices button.on { background: var(--warn); color: #1c1600; }
   .ln .m, .dbg { display: none; }
   body.debug .ln .m { display: block; }
   body.debug .dbg { display: block; }
@@ -277,9 +279,12 @@ const TEXTS = {
   "titleBoth": { "id": "Aksara Jawa dan Sunda", "en": "Javanese and Sundanese script" },
   "lineCount": { "id": "{n} baris", "en": "Lines: {n}" },
   "unsureMark": { "id": "{n} huruf", "en": "{n} unsure" },
-  "unsureHint": { "id": "perlu dicek.", "en": "Check the yellow letters." },
+  "unsureHint": { "id": "ragu. Ketuk huruf kuning, lalu pilih yang benar.", "en": "Tap a yellow letter and choose the right one." },
+  "choose": { "id": "Yang benar:", "en": "Which is right?" },
+  "checkFirst": { "id": "Cek huruf kuning", "en": "Check the yellow letters" },
+  "saveRight": { "id": "Sudah benar, simpan", "en": "All correct, save" },
+  "sendRight": { "id": "Sudah benar, kirim", "en": "All correct, send" },
   "nothing": { "id": "tidak ada", "en": "nothing" },
-  "orElse": { "id": "atau", "en": "or" },
   "resize": { "id": "Besarkan atau kecilkan teks", "en": "Make the text larger or smaller" },
   "save": { "id": "Simpan koreksi", "en": "Save correction" },
   "savedBtn": { "id": "Tersimpan", "en": "Saved" },
@@ -419,7 +424,7 @@ function tr(key, vars = {}) { return TEXTS[key][LANG].replace(/\{(\w+)\}/g, (_, 
 <div class="toast" id="toast" role="status"></div>
 <script>
 const $ = (id) => document.getElementById(id);
-const state = { dataUrl: null, natW: 0, natH: 0, crop: null, res: null, cropMode: false, sel: -1, req: 0, edits: {}, failed: null };
+const state = { dataUrl: null, natW: 0, natH: 0, crop: null, res: null, cropMode: false, sel: -1, req: 0, edits: {}, picks: {}, failed: null };
 const phone = matchMedia("(max-width: 899px)");
 function showTexts() {
   for (const el of document.querySelectorAll("[data-t]")) el.innerHTML = tr(el.dataset.t);
@@ -490,7 +495,7 @@ function setImage(file) {
   fr.readAsDataURL(file);
 }
 function clearReading() {
-  Object.assign(state, { crop: null, res: null, failed: null, sel: -1, edits: {} });
+  Object.assign(state, { crop: null, res: null, failed: null, sel: -1, edits: {}, picks: {} });
   document.body.classList.remove("has-result", "checking");
   $("sheet").classList.remove("sized"); $("sheet").style.height = "";
   setCropMode(false);
@@ -519,7 +524,7 @@ function fitImage() {
 function modernDda(res) {
   const fix = (t) => (t || "").replaceAll("ꦣ", "ꦝ");
   res.text = fix(res.text);
-  res.lines.forEach((l) => { l.text = fix(l.text); (l.cells || []).forEach((c) => { c.t = fix(c.t); }); });
+  res.lines.forEach((l) => { l.text = fix(l.text); (l.cells || []).forEach((c) => { c.t = fix(c.t); c.alts = (c.alts || []).map(fix).filter((a) => a !== c.t); }); });
   if (res.compare) res.compare.text = fix(res.compare.text);
 }
 
@@ -538,7 +543,7 @@ async function runOcr() {
     if (req !== state.req) return;
     if (!r.ok) throw new Error(j.text ? tr(j.text) : j.error || r.statusText);  // text: a key of TEXTS (web/worker.js)
     if ($("dda").value === "modern") modernDda(j);
-    Object.assign(state, { res: j, sel: -1, edits: {}, failed: null });
+    Object.assign(state, { res: j, sel: -1, edits: {}, picks: {}, failed: null });
     renderText(); drawPhoto(); showFirstLine();
   } catch (e) {
     if (req === state.req) { state.res = null; state.failed = String(e.message || e); renderText(); drawPhoto(); }
@@ -573,14 +578,31 @@ function drawPhoto() {
   });
 }
 
-const lineText = (i) => i in state.edits ? state.edits[i] : state.res.lines[i].text;
+// What the user typed in a line wins, then the letters chosen for the unsure ones (state.picks: "line:cell" -> text)
+const cellsOf = (i) => { const ln = state.res.lines[i]; return ln.cells && ln.cells.map((c) => c.t).join("") === ln.text ? ln.cells : []; };
+const picked = (i, k) => state.picks[`${i}:${k}`];
+const lineText = (i) => i in state.edits ? state.edits[i] : cellsOf(i).length ? cellsOf(i).map((c, k) => picked(i, k) ?? c.t).join("") : state.res.lines[i].text;
 const fullText = () => state.res ? state.res.lines.map((_, i) => lineText(i)).filter(Boolean).join("\n") : "";
-// a line with the letters the model is unsure of in yellow, until the user has typed in it
+const isOpen = (i, k) => !(i in state.edits) && (cellsOf(i)[k].alts || []).length > 0 && picked(i, k) === undefined;
+const openLetters = () => state.res.lines.reduce((n, _, i) => n + cellsOf(i).filter((_, k) => isOpen(i, k)).length, 0);
+// a line with its unsure letters in yellow, until one is chosen or the user has typed in the line
 function marked(i) {
-  const ln = state.res.lines[i];
-  if (i in state.edits || !ln.cells || ln.cells.map((c) => c.t).join("") !== ln.text) return esc(lineText(i));
-  return ln.cells.map((c) => c.low ? `<mark${/[\u1B80-\u1BBF]/.test(c.t) ? ' class="su"' : ""}>${esc(c.t)}</mark>` : esc(c.t)).join("");
+  if (i in state.edits || !cellsOf(i).length) return esc(lineText(i));
+  return cellsOf(i).map((c, k) => isOpen(i, k) ? `<mark${/[\u1B80-\u1BBF]/.test(c.t) ? ' class="su"' : ""}>${esc(c.t)}</mark>` : esc(picked(i, k) ?? c.t)).join("");
 }
+function choices(i) {
+  if (i in state.edits) return "";
+  return cellsOf(i).map((c, k) => !(c.alts || []).length ? "" : `<div>${tr("choose")} ${[c.t, ...c.alts].map((t) =>
+    `<button data-cell="${k}" data-pick="${esc(t)}" class="${t.trim() ? "aksara" : ""}${picked(i, k) === t ? " on" : ""}">${esc(t.trim()) || tr("nothing")}</button>`).join("")}</div>`).join("");
+}
+function hints() {
+  const n = openLetters(), changed = fullText() !== state.res.text;
+  $("unsure").innerHTML = n ? `<mark>${tr("unsureMark", { n })}</mark> ${tr("unsureHint")}` : "";
+  $("copyBtn").disabled = !fullText();
+  const b = $("saveBtn");
+  if (b) { b.disabled = false; b.textContent = n ? tr("checkFirst") : window.sendCorrection ? tr(changed ? "send" : "sendRight") : tr(changed ? "save" : "saveRight"); }
+}
+
 function renderText() {
   const res = state.res, out = $("result");
   document.body.classList.add("has-result");
@@ -588,35 +610,47 @@ function renderText() {
   buttonLabels();
   if (state.failed !== null) { out.innerHTML = `<div class="err">${tr("failed", { error: esc(state.failed) })}</div>`; return; }
   const read = res.lines.map((ln, i) => ({ ln, i })).filter(({ ln }) => ln.text);
-  const unsure = read.reduce((n, { ln }) => n + (ln.cells || []).filter((c) => c.low).length, 0);
   const scripts = res.scripts || [res.script];
   const auto = res.auto ? ` · ${tr("autoScript", { scores: Object.entries(res.auto).map(([k, v]) => `${k} ${(v * 100).toFixed(0)}%`).join(", ") })}` : "";
   $("meta").textContent = `${tr("sure", { p: (res.conf * 100).toFixed(0) })} · ${res.ms} ms${auto}`;
   let h = read.length ? `<div class="title"><h2>${tr(scripts.length > 1 ? "titleBoth" : scripts[0] === "jawa" ? "titleJawa" : "titleSunda")}</h2>
     <span class="meta">${tr("lineCount", { n: read.length })}</span></div>` : `<div class="hint">${tr("noText")}</div>`;
-  if (unsure) h += `<div class="hint"><mark>${tr("unsureMark", { n: unsure })}</mark> ${tr("unsureHint")}</div>`;
+  h += `<div class="hint" id="unsure"></div>`;
   h += `<div class="fulltext" id="fulltext">${read.map(({ i }) => `<div data-i="${i}">${marked(i)}</div>`).join("")}</div><div class="lines">`;
   for (const { ln, i } of read) {
-    const lows = ln.chunks.flatMap((c) => c.low).filter((l) => l.ch.trim());
     h += `<div class="ln${i === state.sel ? " sel" : ""}" data-i="${i}">
       <canvas data-strip="${i}" height="46"></canvas>
       <div class="t" contenteditable="true" spellcheck="false" role="textbox" aria-label="${tr("line", { n: i + 1 })}">${marked(i)}</div>
-      ${lows.length ? `<div class="lowlist">${lows.map((l) => `<div>${l.alts.map((a) => `${a.ch.trim() && a.ch !== "∅" ? `<span>${esc(a.ch)}</span>` : tr("nothing")} ${(a.p * 100).toFixed(0)}%`).slice(0, 2).join(` ${tr("orElse")} `)}</div>`).join("")}</div>` : ""}
+      <div class="choices">${choices(i)}</div>
       <div class="m meta">${(ln.conf * 100).toFixed(0)}%</div>
       <div class="dbg">${ln.chunks.map((c) => c.input_png ? `<img src="${c.input_png}" title="${esc(c.text)}">` : "").join("")}</div>
     </div>`;
   }
   h += "</div>";
   if (res.compare) h += `<div class="cmp"><div class="meta">${tr("comparedWith", { name: esc($("compareSet").selectedOptions[0].text) })} · ${tr("sure", { p: (res.compare.conf * 100).toFixed(0) })}</div><div class="t">${esc(res.compare.text) || "—"}</div></div>`;
-  if (read.length) h += `<div class="saverow"><button class="pill" id="saveBtn" title="${tr(window.sendCorrection ? "sendTitle" : "saveHelp")}">${window.sendCorrection ? tr("send") : tr("save")}</button></div>`;
+  if (read.length) h += `<div class="saverow"><button class="pill" id="saveBtn" title="${tr(window.sendCorrection ? "sendTitle" : "saveHelp")}"></button></div>`;
   out.innerHTML = h;
-  if ($("saveBtn")) $("saveBtn").onclick = saveCorrection;
+  hints();
+  if ($("saveBtn")) $("saveBtn").onclick = () => {
+    const open = state.res.lines.findIndex((_, i) => cellsOf(i).some((_, k) => isOpen(i, k)));
+    if (open < 0) return saveCorrection();
+    check(open, false);
+    out.querySelector(`.ln[data-i="${open}"] .choices`).scrollIntoView({ block: "center" });
+  };
   // a tap on a line of the plain text opens it for correcting; a long press selects text as usual
-  $("fulltext").onclick = (e) => { const d = e.target.closest("[data-i]"); if (d && window.getSelection().isCollapsed) check(+d.dataset.i); };
+  $("fulltext").onclick = (e) => { const d = e.target.closest("[data-i]"); if (d && window.getSelection().isCollapsed) check(+d.dataset.i, !d.querySelector("mark")); };
   out.querySelectorAll(".ln").forEach((el) => {
     const i = +el.dataset.i, t = el.querySelector(".t");
     el.onclick = () => select(i);
-    t.oninput = () => { state.edits[i] = t.innerText.replace(/\s*\n\s*/g, " ").trim(); $("copyBtn").disabled = !fullText(); };
+    t.oninput = () => { state.edits[i] = t.innerText.replace(/\s*\n\s*/g, " ").trim(); el.querySelector(".choices").innerHTML = ""; hints(); };
+    el.querySelector(".choices").onclick = (e) => {
+      const b = e.target.closest("[data-pick]");
+      if (!b) return;
+      state.picks[`${i}:${b.dataset.cell}`] = b.dataset.pick;
+      t.innerHTML = $("fulltext").querySelector(`[data-i="${i}"]`).innerHTML = marked(i);
+      el.querySelector(".choices").innerHTML = choices(i);
+      hints();
+    };
     t.onkeydown = (e) => { if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); t.blur(); } };
     t.onpaste = (e) => { e.preventDefault(); document.execCommand("insertText", false, e.clipboardData.getData("text/plain").replace(/\s*\n\s*/g, " ")); };
   });
@@ -637,14 +671,14 @@ function drawStrip(cv) {
   g.drawImage($("img"), 0, 0, state.natW, state.natH);
 }
 // the lines one by one, each under its piece of the photo (always there on a laptop)
-function check(i = -1) {
+function check(i = -1, type = true) {
   document.body.classList.add("checking");
   $("sheet").classList.remove("sized"); $("sheet").style.height = "";
   buttonLabels();
   if (i < 0) return;
   if (state.sel !== i) select(i);
   const t = $("result").querySelector(`.ln[data-i="${i}"] .t`);
-  if (!t) return;
+  if (!t || !type) return;  // a line with letters to choose needs no keyboard
   t.focus({ preventScroll: true });
   const r = document.createRange(); r.selectNodeContents(t); r.collapse(false);
   const s = window.getSelection(); s.removeAllRanges(); s.addRange(r);
