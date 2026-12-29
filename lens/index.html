@@ -2,173 +2,215 @@
 <html lang="id">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
 <title>Aksara Lens</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+Javanese:wght@400;600&family=Noto+Sans+Sundanese:wght@400;600&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600&family=Noto+Sans+Javanese:wght@400;600&family=Noto+Sans+Sundanese:wght@400;600&display=swap">
 <style>
   :root {
-    --bg: #0f1115; --panel: #171a21; --panel2: #1e222b; --line: #2a2f3a;
-    --text: #e8eaf0; --muted: #9aa3b2; --accent: #8ab4f8; --accent-bg: rgba(138,180,248,.16);
-    --warn: #f6c15b; --bad: #f28b82; --good: #81c995;
+    --bg: #000; --sheet: #212226; --card: #2b2c31; --btn: #34363c; --line: #3d3f46;
+    --text: #fff; --soft: #d5d6da; --muted: #b4b6bd; --blue: #a9c7ff; --on-blue: #0a1d42; --sel: #2f3c55;
+    --warn: #ffe08a; --bad: #ffb4ab; --good: #a6d8b0;
     --aksara: "Noto Sans Javanese", "Noto Sans Sundanese", system-ui, sans-serif;
   }
   * { box-sizing: border-box; }
-  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
-    font: 14px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: var(--bg); color: var(--text); color-scheme: dark;
+    font: 15px/1.4 Figtree, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
   button, select { font: inherit; color: inherit; }
-  .app { display: grid; grid-template-rows: auto 1fr; height: 100%; }
-  header { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 10px 14px;
-    border-bottom: 1px solid var(--line); background: var(--panel); }
-  header h1 { font-size: 16px; margin: 0 10px 0 0; font-weight: 600; letter-spacing: .2px; }
-  header h1 span { color: var(--accent); }
-  .ctl { display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: 12px; }
-  select, .btn { background: var(--panel2); border: 1px solid var(--line); border-radius: 8px;
-    padding: 6px 10px; cursor: pointer; }
-  select { max-width: 230px; text-overflow: ellipsis; }
-  .settings { display: contents; }
-  .mobile { display: none !important; }
-  .btn:hover, select:hover { border-color: #3a4150; }
-  .btn.primary { background: var(--accent); color: #0b1020; border-color: var(--accent); font-weight: 600; }
-  .btn.on { background: var(--accent-bg); border-color: var(--accent); color: var(--accent); }
-  .btn:disabled { opacity: .5; cursor: default; }
-  .spacer { flex: 1; }
-  #langBtn { order: 1; color: var(--muted); font-size: 12px; white-space: nowrap; }
-  #langBtn b { font-weight: 400; }
-  #langBtn b:first-child:lang(id), #langBtn b:last-child:lang(en) { color: var(--accent); font-weight: 600; }
-  main { display: grid; grid-template-columns: 1fr 420px; min-height: 0; }
-  @media (max-width: 900px) { main { grid-template-columns: 1fr; grid-template-rows: 55vh auto; } }
+  button { border: 0; background: none; padding: 0; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+  button:disabled { opacity: .45; cursor: default; }
+  :focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+  svg { width: 22px; height: 22px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8;
+    stroke-linecap: round; stroke-linejoin: round; }
+  input[type=file], [hidden] { display: none !important; }
+  .app { position: relative; display: flex; flex-direction: column; height: 100vh; height: 100dvh; }
+  .icon { display: inline-flex; align-items: center; justify-content: center; width: 48px; height: 48px; border-radius: 50%; }
+  .pill { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 48px; padding: 0 22px;
+    border-radius: 26px; background: var(--btn); font-weight: 600; white-space: nowrap; }
+  .pill.primary { background: var(--blue); color: var(--on-blue); }
+  .pill.on { background: var(--sel); color: var(--blue); }
+  @media (hover: hover) { .pill:hover:not(:disabled), .icon:hover { filter: brightness(1.12); } .icon:hover { background: var(--sheet); } }
 
-  /* image stage */
-  .stage { position: relative; min-height: 0; overflow: auto; display: grid; place-items: center; padding: 16px; }
-  .drop { width: min(560px, 90%); border: 1.5px dashed #3a4150; border-radius: 16px; padding: 40px 24px;
-    text-align: center; color: var(--muted); }
-  .drop.drag { border-color: var(--accent); background: var(--accent-bg); }
-  .drop h2 { color: var(--text); font-size: 18px; margin: 0 0 6px; }
-  .drop .row { display: flex; gap: 8px; justify-content: center; margin-top: 16px; flex-wrap: wrap; }
-  .examples { display: flex; gap: 8px; justify-content: center; align-items: center; margin-top: 20px; flex-wrap: wrap; }
-  .wrap { position: relative; display: none; line-height: 0; user-select: none; touch-action: none; }
-  .wrap img { max-width: 100%; max-height: calc(100vh - 110px); display: block; border-radius: 6px;
-    pointer-events: none; -webkit-user-drag: none; -webkit-touch-callout: none; }  /* long press = text, not "save image" */
-  .wrap { -webkit-touch-callout: none; }
-  @media (max-width: 900px) { .wrap img { max-height: 50vh; } }
-  .overlay { position: absolute; inset: 0; }
-  .box { position: absolute; border: 1.5px solid rgba(138,180,248,.85); background: rgba(138,180,248,.10);
-    border-radius: 4px; cursor: pointer; transition: background .12s; }
-  .box:hover, .box.sel { background: rgba(138,180,248,.28); }
-  .box.low { border-color: rgba(246,193,91,.9); background: rgba(246,193,91,.10); }
+  /* top bar */
+  header { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; height: 56px; padding: 0 6px; flex: none; }
+  header h1 { margin: 0; font-size: 20px; font-weight: 500; letter-spacing: -.2px; }
+  header .lead { display: flex; align-items: center; }
+  header .tail { display: flex; align-items: center; justify-content: flex-end; gap: 4px; }
+  #langBtn { height: 48px; padding: 0 12px; color: var(--muted); font-size: 14px; white-space: nowrap; }
+  #langBtn b { font-weight: 500; }
+  #langBtn b:first-child:lang(id), #langBtn b:last-child:lang(en) { color: var(--text); font-weight: 600; }
+  .chips { display: flex; padding: 3px; border-radius: 25px; background: rgba(24,24,27,.9); font-weight: 500; }
+  .chips button { height: 44px; padding: 0 18px; border-radius: 22px; }
+  .chips button.on { background: #fff; color: #111; }
+
+  /* settings behind the three dots */
+  .menu { position: absolute; right: 10px; top: 56px; z-index: 9; width: min(320px, calc(100vw - 20px)); max-height: calc(100% - 70px);
+    overflow: auto; padding: 16px; border-radius: 20px; background: var(--card); box-shadow: 0 12px 40px rgba(0,0,0,.6);
+    display: none; flex-direction: column; gap: 14px; }
+  .menu.open { display: flex; }
+  .ctl { display: flex; flex-direction: column; gap: 5px; color: var(--soft); font-size: 14px; }
+  select { height: 44px; width: 100%; padding: 0 10px; border: 1px solid var(--line); border-radius: 12px; background: var(--sheet); color: var(--text); }
+  .meta { color: var(--muted); font-size: 13px; }
+
+  /* photo side */
+  main { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+  .stage { position: relative; flex: 1; min-height: 0; overflow: hidden; display: grid; place-items: center; }
+  .stage.drag { box-shadow: inset 0 0 0 3px var(--blue); }
+  .start { position: absolute; inset: 0; display: flex; flex-direction: column; }
+  .finder { position: relative; flex: 1; min-height: 0; overflow: hidden; border-radius: 24px; background: #17181b;
+    display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; }
+  .finder video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+  .frame { position: absolute; inset: 58px 20px 84px; pointer-events: none; }
+  .frame i { position: absolute; width: 42px; height: 42px; border: 0 solid #fff; }
+  .frame i:nth-child(1) { left: 0; top: 0; border-width: 4px 0 0 4px; border-top-left-radius: 16px; }
+  .frame i:nth-child(2) { right: 0; top: 0; border-width: 4px 4px 0 0; border-top-right-radius: 16px; }
+  .frame i:nth-child(3) { left: 0; bottom: 0; border-width: 0 0 4px 4px; border-bottom-left-radius: 16px; }
+  .frame i:nth-child(4) { right: 0; bottom: 0; border-width: 0 4px 4px 0; border-bottom-right-radius: 16px; }
+  .ask { position: relative; max-width: 560px; padding: 0 48px; }
+  .ask h2 { margin: 0; font-size: 21px; font-weight: 500; line-height: 1.35; text-wrap: balance; }
+  .ask p { margin: 10px 0 0; color: var(--soft); }
+  .ask .row { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; margin-top: 28px; }
+  .live .ask { display: none; }
+  .finder .chips { position: absolute; left: 50%; bottom: 16px; transform: translateX(-50%); }
+  .examples { position: absolute; left: 12px; right: 12px; bottom: 12px; z-index: 4; display: none; gap: 10px;
+    padding: 12px; border-radius: 22px; background: var(--card); box-shadow: 0 12px 40px rgba(0,0,0,.6); }
+  .examples.open { display: flex; }
+  .examples > span { display: none; }
+  .examples button { flex: 1; min-width: 0; text-align: left; font-weight: 500; }
+  .examples img { display: block; width: 100%; height: 96px; margin-bottom: 8px; object-fit: cover; object-position: 15% 30%; border-radius: 12px; }
+  .bar { flex: none; height: calc(96px + env(safe-area-inset-bottom)); padding: 0 44px env(safe-area-inset-bottom);
+    display: flex; align-items: center; justify-content: space-between; }
+  .bar .side { width: 52px; height: 52px; border-radius: 50%; background: var(--sheet); display: grid; place-items: center; font-size: 12px; font-weight: 500; }
+  .shutter { width: 76px; height: 76px; border: 4px solid #fff; border-radius: 50%; padding: 4px; }
+  .shutter span { display: grid; place-items: center; width: 100%; height: 100%; border-radius: 50%; background: #fff; color: #111;
+    font: 26px/1 var(--aksara); padding-top: 9px; transition: transform .12s; }
+  .shutter:active span { transform: scale(.9); }
+
+  .view { position: absolute; inset: 0; overflow: auto; display: none; overscroll-behavior: contain; }
+  .has-image .view { display: flex; }
+  .wrap { position: relative; flex: none; margin: auto; isolation: isolate; line-height: 0; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+  .wrap img { display: block; pointer-events: none; -webkit-user-drag: none; }  /* long press = text, not "save image" */
+  .has-image .start, .has-image .bar { display: none !important; }
+  body:not(.has-image) .result-only { display: none; }
+  .overlay, .marks, .picks { position: absolute; inset: 0; }
+  .marks, .picks { pointer-events: none; }
+  .marks div, .picks div { position: absolute; }
+  .marks { mix-blend-mode: overlay; opacity: .7; }  /* light on the paper, the letters stay dark */
+  .marks div { background: #fff; }
+  .picks { mix-blend-mode: multiply; }
+  .picks div { background: #a9c9ff; }
+  .box { position: absolute; border: 1.5px solid rgba(169,199,255,.85); background: rgba(169,199,255,.10);
+    border-radius: 4px; cursor: pointer; }
+  .box:hover, .box.sel { background: rgba(169,199,255,.28); }
+  .box.low { border-color: rgba(255,224,138,.9); background: rgba(255,224,138,.10); }
   .box.chunk { border-style: dashed; border-width: 1px; background: transparent; pointer-events: none; }
-  /* Lens view: the photo is dimmed, read text glows, and an invisible text layer lies on top
-     of every line so text can be selected and copied straight from the picture */
-  .shade { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; border-radius: 6px; }
-  .textlayer { position: absolute; inset: 0; line-height: 1; user-select: text; -webkit-user-select: text;
-    touch-action: auto; z-index: 2; }
+  /* the photo is dimmed, read text stays bright, and an invisible text layer lies on top of every line so that
+     text can be selected and copied straight from the picture */
+  .shade { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+  .textlayer { position: absolute; inset: 0; line-height: 1; user-select: text; -webkit-user-select: text; z-index: 2; }
   .textlayer .tl { position: absolute; white-space: pre; color: transparent; font-family: var(--aksara);
     transform-origin: 0 0; cursor: text; }
-  .textlayer .tl::selection { background: rgba(66,133,244,.55); color: transparent; }
+  .textlayer .tl::selection { background: transparent; color: transparent; }  /* .picks shows it */
   .textlayer .tline { position: absolute; left: 0; right: 0; }
   .crop-mode .textlayer { pointer-events: none; }
-  body.debug .shade, body.debug .textlayer { display: none; }
-  .lensbar { position: absolute; right: 10px; bottom: 10px; z-index: 3; display: flex; gap: 6px; line-height: 1.2; }
-  .lensbar button { background: rgba(32,33,36,.92); color: #e8eaed; border: 1px solid rgba(255,255,255,.18);
-    border-radius: 99px; padding: 7px 14px; font-size: 13px; cursor: pointer; }
+  body.debug .shade, body.debug .marks, body.debug .picks, body.debug .textlayer { display: none; }
+  .lensbar { position: absolute; z-index: 3; display: flex; padding: 0 8px; border-radius: 25px; background: #26272b;
+    box-shadow: 0 4px 18px rgba(0,0,0,.45); font-weight: 500; white-space: nowrap; }
+  .lensbar button { height: 48px; padding: 0 13px; }
   body.debug .lensbar, .crop-mode .lensbar { display: none; }
-  .lensbar button.copy { background: #8ab4f8; color: #0b1020; border-color: #8ab4f8; font-weight: 600; }
-  .sel-rect { position: absolute; border: 2px solid var(--accent); background: rgba(138,180,248,.12);
-    box-shadow: 0 0 0 9999px rgba(0,0,0,.45); pointer-events: none; }
-  .crop-mode .wrap { cursor: crosshair; }
-  .busy { position: absolute; inset: 0; display: none; place-items: center; background: rgba(15,17,21,.5); }
+  .sel-rect { position: absolute; border: 3px solid #fff; border-radius: 12px; box-shadow: 0 0 0 9999px rgba(0,0,0,.5); pointer-events: none; }
+  .crop-mode .wrap { cursor: crosshair; touch-action: none; }
+  .busy { position: absolute; inset: 0; z-index: 4; display: none; place-items: center; background: rgba(0,0,0,.35); }
   .busy.on { display: grid; }
-  .spin { width: 36px; height: 36px; border: 3px solid #3a4150; border-top-color: var(--accent);
+  .spin { width: 44px; height: 44px; border: 4px solid rgba(255,255,255,.3); border-top-color: #fff;
     border-radius: 50%; animation: spin .8s linear infinite; }
   @keyframes spin { to { transform: rotate(360deg); } }
 
-  /* result panel */
-  aside { border-left: 1px solid var(--line); background: var(--panel); display: flex; flex-direction: column; min-height: 0; }
-  @media (max-width: 900px) { aside { border-left: 0; border-top: 1px solid var(--line); } }
-  .panel-head { display: flex; align-items: center; gap: 8px; padding: 12px 14px; border-bottom: 1px solid var(--line); }
-  .panel-head b { font-size: 14px; }
-  .meta { color: var(--muted); font-size: 12px; }
-  .scroll { overflow: auto; padding: 12px 14px; flex: 1; }
-  .fulltext { font-family: var(--aksara); font-size: 26px; line-height: 1.9; white-space: pre-wrap;
-    word-break: break-all; background: var(--panel2); border: 1px solid var(--line); border-radius: 10px;
-    padding: 12px 14px; outline: none; min-height: 60px; }
-  .fulltext:focus { border-color: var(--accent); }
-  .hint { color: var(--muted); font-size: 12px; margin: 6px 2px 14px; }
-  .lines { display: flex; flex-direction: column; gap: 8px; }
-  .ln { border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; background: var(--panel2); cursor: pointer; }
-  .ln.sel { border-color: var(--accent); }
-  .ln .t { font-family: var(--aksara); font-size: 22px; line-height: 1.8; word-break: break-all; }
-  .ln .m { display: flex; gap: 8px; align-items: center; font-size: 11px; color: var(--muted); }
-  .pill { padding: 1px 7px; border-radius: 99px; background: #262b35; }
-  .pill.good { color: var(--good); } .pill.warn { color: var(--warn); } .pill.bad { color: var(--bad); }
-  .lowlist { margin-top: 6px; display: none; font-size: 12px; }
+  /* text side: a sheet that is pulled up on a phone, a panel beside the photo on a laptop */
+  aside { display: none; }
+  .has-result aside { display: flex; flex-direction: column; flex: none; min-height: 0; max-height: 54%; border-radius: 28px 28px 0 0;
+    background: var(--sheet); transition: height .2s; }
+  .has-result aside.sized { max-height: none; }
+  aside.moving { transition: none !important; }
+  .grab { flex: none; height: 26px; width: 100%; display: grid; place-items: center; touch-action: none; }
+  .grab::before { content: ""; width: 34px; height: 4px; border-radius: 2px; background: #a9abb2; }
+  .scroll { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; padding: 0 20px 6px; }
+  .title { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+  .title h2 { margin: 0; font-size: 17px; font-weight: 600; }
+  .hint { margin: 8px 0 0; color: var(--soft); font-size: 14px; }
+  mark { background: var(--warn); color: #1c1600; border-radius: 4px; }
+  /* these fonts leave much room under a Sundanese letter: the yellow ends where the letter does */
+  mark.su { background: linear-gradient(var(--warn), var(--warn)) 0 0 / 100% 76% no-repeat; }
+  .hint mark { padding: 1px 5px; }
+  .fulltext { margin: 8px 0; font: 26px/1.72 var(--aksara); overflow-wrap: anywhere; user-select: text; -webkit-user-select: text; }
+  .lines { display: none; flex-direction: column; gap: 8px; margin: 12px 0; }
+  .checking .lines { display: flex; }
+  .checking .fulltext { display: none; }
+  .has-result.checking aside { height: 84%; max-height: none; }
+  .crop-mode .scroll { display: none; }
+  .ln { padding: 10px 12px 6px; border-radius: 14px; background: var(--card); }
+  .ln.sel { background: var(--sel); }
+  .ln canvas { display: block; max-width: 100%; border-radius: 6px; }
+  .ln .t { padding-top: 8px; font: 25px/1.7 var(--aksara); overflow-wrap: anywhere; outline: none; min-height: 44px; user-select: text; -webkit-user-select: text; }
+  .ln .t:focus { box-shadow: 0 2px 0 var(--blue); }
+  .lowlist { display: none; padding: 4px 0 6px; font-size: 14px; color: var(--soft); }
   .ln.sel .lowlist { display: block; }
-  .lowlist div { display: flex; gap: 6px; align-items: baseline; padding: 2px 0; }
-  .lowlist .c { font-family: var(--aksara); font-size: 18px; min-width: 24px; }
-  .lowlist .a { color: var(--muted); }
-  .lowlist .a span { font-family: var(--aksara); font-size: 15px; color: var(--text); }
-  .dbg { display: none; margin-top: 6px; }
+  .lowlist span { font: 19px/1.6 var(--aksara); color: var(--text); }
+  .ln .m, .dbg { display: none; }
+  body.debug .ln .m { display: block; }
   body.debug .dbg { display: block; }
-  .dbg img { width: 100%; image-rendering: pixelated; border: 1px solid var(--line); border-radius: 4px; margin-top: 4px; background: #000; }
-  .cmp { margin-top: 14px; border: 1px dashed var(--line); border-radius: 10px; padding: 8px 10px; }
-  .cmp .t { font-family: var(--aksara); font-size: 20px; line-height: 1.8; white-space: pre-wrap; word-break: break-all; }
-  .err { color: var(--bad); white-space: pre-wrap; }
-  .toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); background: #2b3240;
-    padding: 8px 14px; border-radius: 8px; opacity: 0; transition: opacity .2s; pointer-events: none; }
+  .dbg img { width: 100%; image-rendering: pixelated; border-radius: 4px; margin-top: 4px; background: #000; }
+  .cmp { margin: 12px 0; padding: 10px 12px; border: 1px dashed var(--line); border-radius: 14px; }
+  .cmp .t { font: 22px/1.8 var(--aksara); white-space: pre-wrap; overflow-wrap: anywhere; }
+  .saverow { margin: 4px 0 12px; }
+  .err { padding: 12px 0; color: var(--bad); white-space: pre-wrap; }
+  .foot { flex: none; display: flex; gap: 8px; padding: 10px 16px calc(14px + env(safe-area-inset-bottom)); }
+  .foot #copyBtn { flex: 1; }
+  .foot .pill { padding: 0 18px; }
+  .toast { position: fixed; left: 50%; bottom: 116px; z-index: 10; transform: translateX(-50%); max-width: calc(100vw - 32px); background: #f1f1f3; color: #17181b;
+    padding: 11px 18px; border-radius: 22px; font-weight: 500; opacity: 0; transition: opacity .2s; pointer-events: none; }
   .toast.on { opacity: 1; }
-  input[type=file] { display: none; }
 
-  /* ---------- phone layout: page scrolls normally, settings behind ⚙, big bottom bar */
-  @media (max-width: 900px) {
-    html, body { height: auto; }
-    body { padding-bottom: calc(74px + env(safe-area-inset-bottom)); overflow-x: hidden; }
-    .mobile { display: revert !important; }
-    .desktop { display: none !important; }
-    .app { display: block; }
-    header { position: sticky; top: 0; z-index: 5; flex-wrap: wrap; padding: 8px 10px; gap: 6px; }
-    header h1 { font-size: 17px; margin-right: 0; }
-    #langBtn { order: 0; padding: 6px 7px; }
-    .settings { display: none; width: 100%; grid-template-columns: 1fr 1fr; gap: 8px; padding: 8px 0 2px; }
-    .settings.open { display: grid; }
-    .settings .ctl { flex-direction: column; align-items: stretch; gap: 3px; min-width: 0; }
-    .settings select { max-width: none; width: 100%; padding: 8px; }
-    .settings #debugBtn { align-self: end; padding: 8px; }
-    main { display: block; }
-    .stage { display: block; padding: 10px; overflow: visible; }
-    .drop { width: 100%; padding: 28px 16px; margin: 16px 0; }
-    .drop .row { display: none; }
-    .examples span { flex-basis: 100%; }
-    .wrap { touch-action: pan-y; margin: 0 auto; width: fit-content; max-width: 100%; }
-    .crop-mode .wrap { touch-action: none; }
-    .wrap img { max-height: 55vh; }
-    aside { border-left: 0; border-top: 1px solid var(--line); display: block; }
-    .panel-head { padding: 10px 12px; flex-wrap: wrap; }
-    .panel-head .meta { flex-basis: 100%; order: 3; }
-    .panel-head #copyBtn { display: none; }
-    .scroll { overflow: visible; padding: 10px 12px; }
-    .fulltext { font-size: 24px; }
-    .ln .t { font-size: 21px; }
-    .toast { bottom: calc(86px + env(safe-area-inset-bottom)); }
-    .bar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 6; display: grid !important;
-      grid-template-columns: 1.3fr 1fr 1fr 1fr; gap: 6px; padding: 8px 8px calc(8px + env(safe-area-inset-bottom));
-      background: rgba(23,26,33,.96); border-top: 1px solid var(--line); backdrop-filter: blur(6px); }
-    .bar button { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 7px 4px;
-      background: var(--panel2); border: 1px solid var(--line); border-radius: 12px; font-size: 12px; }
-    .bar button span { font-size: 19px; line-height: 1; }
-    .bar button b { font-weight: inherit; }
-    .bar button.primary { background: var(--accent); color: #0b1020; border-color: var(--accent); font-weight: 600; }
-    .bar button.on { background: var(--accent-bg); border-color: var(--accent); color: var(--accent); }
-    .bar button:disabled { opacity: .45; }
+  @media (max-width: 899px) { .toast { top: 72px; bottom: auto; width: max-content; } .desktop { display: none !important; } .has-image #langBtn { display: none; } }
+  @media (max-width: 899px) and (max-height: 560px) { .frame { inset: 16px 20px 74px; } }
+  @media (min-width: 900px) {
+    .phone { display: none !important; }
+    header { grid-template-columns: 1fr auto 1fr auto; height: 68px; padding: 0 20px 0 28px; }
+    header h1 { order: 0; font-size: 21px; }
+    header > .chips { order: 1; background: var(--sheet); }
+    header .lead { order: 2; justify-content: flex-end; gap: 6px; }
+    header .tail { order: 3; }
+    .chips button { height: 38px; }
+    .menu { top: 64px; right: 20px; }
+    main { flex-direction: row; gap: 16px; padding: 4px 16px 16px 28px; }
+    .start { align-items: center; justify-content: center; gap: 32px; }
+    .finder { flex: 0 1 480px; width: min(920px, 100%); border-radius: 0; overflow: visible; background: none; }
+    .live .finder { border-radius: 24px; overflow: hidden; }
+    .live .frame { inset: 20px; }
+    .live .finder { flex-basis: 640px; }
+    .finder:not(.live *) .frame { inset: 0; }
+    .frame i { width: 52px; height: 52px; }
+    .ask h2 { font-size: 36px; letter-spacing: -.7px; }
+    .ask p { font-size: 17px; }
+    .examples { position: static; display: flex; align-items: center; justify-content: center; gap: 16px 32px; padding: 0; background: none; box-shadow: none; }
+    .examples > span { display: block; color: var(--soft); }
+    .examples button { flex: none; display: flex; align-items: center; gap: 12px; }
+    .examples img { width: 92px; height: 62px; margin: 0; }
+    .bar { display: none; }
+    .live:not(.has-image) .bar { display: flex; justify-content: center; position: absolute; left: 0; right: 0; bottom: 14px; z-index: 5; height: auto; }
+    .live .examples, .bar .side { display: none; }
+    .has-result aside { width: 400px; max-height: none; height: auto !important; border-radius: 24px; padding-top: 18px; }
+    .lines { display: flex; }
+    .fulltext { display: none; }
+    .crop-mode .scroll { display: block; }
+    .toast { bottom: 28px; }
   }
-  .saverow { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin: 6px 0 12px; }
-  .saverow .hint { margin: 0; }
+  @media (prefers-reduced-motion: reduce) { * { transition: none !important; } .spin { animation-duration: 3s; } }
 </style>
 <script>
 // Every text of the page, in Indonesian (id) and English (en). Elements with data-t / data-t-title get theirs on load,
 // the scripts call tr(). {name} is filled in by tr(key, { name }). web/engine.js and web/worker.js use this table too.
 const TEXTS = {
-  "newImageShort": { "id": "＋ Baru", "en": "＋ New" },
   "newImage": { "id": "Gambar baru", "en": "New image" },
   "settings": { "id": "Pengaturan", "en": "Settings" },
   "langHelp": { "id": "Switch to English", "en": "Ganti ke bahasa Indonesia" },
@@ -205,50 +247,49 @@ const TEXTS = {
   "debug": { "id": "Debug", "en": "Debug" },
   "debugHelp": { "id": "Tampilkan input model & potongan", "en": "Show the model input & pieces" },
   "selectAreaHelp": { "id": "Seret di gambar untuk memilih area teks", "en": "Drag on the image to select an area of text" },
-  "selectArea": { "id": "⬚ Pilih area", "en": "⬚ Select area" },
-  "clearArea": { "id": "⬚ Hapus area", "en": "⬚ Clear area" },
-  "dragOnImage": { "id": "Seret di gambar…", "en": "Drag on the image…" },
   "dragToSelect": { "id": "Seret di gambar untuk memilih teks", "en": "Drag on the image to select text" },
-  "barArea": { "id": "Area", "en": "Area" },
-  "barClearArea": { "id": "Hapus area", "en": "Clear area" },
-  "barDrag": { "id": "Seret…", "en": "Drag…" },
-  "dropTitle": { "id": "Foto atau unggah gambar aksara", "en": "Take a photo of the script or upload an image" },
-  "dropPhone": { "id": "Tekan <b>📷 Kamera</b> di bawah, arahkan ke tulisan aksara.", "en": "Tap <b>📷 Camera</b> below and point it at the script." },
-  "dropDesktop": { "id": "Seret gambar ke sini, tempel dengan Ctrl+V, atau pilih file.", "en": "Drag an image here, paste it with Ctrl+V, or choose a file." },
   "tryExample": { "id": "Belum punya foto? Coba contoh:", "en": "No photo yet? Try an example:" },
-  "camera": { "id": "Kamera", "en": "Camera" },
-  "cameraBtn": { "id": "📷 Kamera", "en": "📷 Camera" },
-  "chooseFile": { "id": "Pilih file", "en": "Choose file" },
   "gallery": { "id": "Galeri", "en": "Gallery" },
   "copy": { "id": "Salin", "en": "Copy" },
-  "copyCount": { "id": "Salin ({n})", "en": "Copy ({n})" },
   "copyAll": { "id": "Salin semua", "en": "Copy all" },
-  "selectAll": { "id": "Pilih semua teks", "en": "Select all text" },
   "copied": { "id": "Disalin", "en": "Copied" },
-  "result": { "id": "Hasil", "en": "Result" },
-  "noImage": { "id": "Belum ada gambar. Hasil OCR akan muncul di sini. Kotak biru di gambar = baris yang terbaca, kuning = ada karakter yang modelnya ragu. Klik baris untuk melihat alternatifnya.",
-               "en": "No image yet. The OCR result will appear here. Blue boxes on the image = lines that were read, yellow = has a character the model is unsure of. Click a line to see the alternatives." },
   "notImage": { "id": "Itu bukan gambar", "en": "That is not an image" },
-  "takePhotoFirst": { "id": "Ambil foto dulu", "en": "Take a photo first" },
   "failed": { "id": "Gagal: {error}", "en": "Failed: {error}" },
   "sure": { "id": "yakin {p}%", "en": "confidence {p}%" },
   "autoScript": { "id": "otomatis: {scores}", "en": "automatic: {scores}" },
   "noText": { "id": "(tidak ada teks terbaca)", "en": "(no text was read)" },
-  "editable": { "id": "Teks bisa diedit sebelum disalin.", "en": "You can edit the text before you copy it." },
-  "unsureChars": { "id": "{n} karakter ragu", "en": "Characters the model is unsure of: {n}" },
-  "yellowBoxes": { "id": "(kotak kuning).", "en": "(yellow boxes)." },
+  "takePhoto": { "id": "Ambil foto", "en": "Take a photo" },
+  "tapShutter": { "id": "Ketuk tombol putih, lalu arahkan ke aksara Sunda atau Jawa", "en": "Tap the white button, then point at Sundanese or Javanese script" },
+  "dropHere": { "id": "Seret foto aksara ke sini", "en": "Drag a photo of the script here" },
+  "orPaste": { "id": "atau tempel dengan Ctrl+V", "en": "or paste it with Ctrl+V" },
+  "chooseFile": { "id": "Pilih file", "en": "Choose a file" },
+  "useCamera": { "id": "Pakai kamera", "en": "Use the camera" },
+  "cameraBlocked": { "id": "Kamera tidak bisa dibuka di sini. Ketuk lagi untuk memakai aplikasi kamera.", "en": "The camera cannot be opened here. Tap again to use the camera app." },
+  "example": { "id": "Contoh", "en": "Example" },
+  "exampleSunda": { "id": "Kartu, Sunda", "en": "Card, Sundanese" },
+  "exampleJawa": { "id": "Buku, Jawa", "en": "Book, Javanese" },
+  "selectArea": { "id": "Pilih area", "en": "Select area" },
+  "clearArea": { "id": "Hapus area", "en": "Clear area" },
+  "fix": { "id": "Betulkan", "en": "Correct" },
+  "done": { "id": "Selesai", "en": "Done" },
+  "all": { "id": "Pilih semua", "en": "Select all" },
+  "titleSunda": { "id": "Aksara Sunda", "en": "Sundanese script" },
+  "titleJawa": { "id": "Aksara Jawa", "en": "Javanese script" },
+  "titleBoth": { "id": "Aksara Jawa dan Sunda", "en": "Javanese and Sundanese script" },
+  "lineCount": { "id": "{n} baris", "en": "Lines: {n}" },
+  "unsureMark": { "id": "{n} huruf", "en": "{n} unsure" },
+  "unsureHint": { "id": "perlu dicek.", "en": "Check the yellow letters." },
+  "nothing": { "id": "tidak ada", "en": "nothing" },
+  "orElse": { "id": "atau", "en": "or" },
+  "resize": { "id": "Besarkan atau kecilkan teks", "en": "Make the text larger or smaller" },
+  "save": { "id": "Simpan koreksi", "en": "Save correction" },
+  "savedBtn": { "id": "Tersimpan", "en": "Saved" },
   "saveHelp": { "id": "Simpan foto ini dan teks di atas (setelah kamu betulkan) di laptop ini sebagai data uji/latih",
                 "en": "Save this photo and the text above (after you correct it) on this laptop as test or training data" },
-  "save": { "id": "💾 Simpan koreksi", "en": "💾 Save correction" },
-  "saveHint": { "id": "Betulkan teks di atas dulu (satu baris teks = satu baris di gambar), lalu simpan. Foto + teks benar disimpan di laptop ini saja.",
-                "en": "Correct the text above first (one line of text = one line in the image), then save. The photo and the correct text stay on this laptop only." },
   "comparedWith": { "id": "Pembanding: {name}", "en": "Compared with: {name}" },
   "line": { "id": "baris {n}", "en": "line {n}" },
-  "pieces": { "id": "{n} potongan", "en": "{n} pieces" },
-  "unsure": { "id": "{n} ragu", "en": "{n} unsure" },
   "saved": { "id": "Tersimpan: {n} baris", "en": "Saved: {n} line(s)" },
   "savedWhole": { "id": "Tersimpan (jumlah baris berubah: teks disimpan utuh)", "en": "Saved (the number of lines changed, so the text was saved as a whole)" },
-  "savedBtn": { "id": "✓ Tersimpan", "en": "✓ Saved" },
   "saveFailed": { "id": "Gagal menyimpan: {error}", "en": "Could not save: {error}" },
   "loading": { "id": "Memuat…", "en": "Loading…" },
   "about": { "id": "Tentang & kode sumber", "en": "About & source code" },
@@ -271,14 +312,27 @@ function tr(key, vars = {}) { return TEXTS[key][LANG].replace(/\{(\w+)\}/g, (_, 
 </script>
 </head>
 <body>
+<svg hidden>
+  <symbol id="i-back" viewBox="0 0 24 24"><path d="M19 12H5M11 6l-6 6 6 6"/></symbol>
+  <symbol id="i-more" viewBox="0 0 24 24"><path d="M12 5.5v.01M12 12v.01M12 18.5v.01" stroke-width="3"/></symbol>
+  <symbol id="i-camera" viewBox="0 0 24 24"><path d="M4 8h3.2l1.6-2.5h6.4L16.8 8H20v11H4z"/><circle cx="12" cy="13" r="3.4"/></symbol>
+  <symbol id="i-image" viewBox="0 0 24 24"><path d="M4 5h16v14H4zM4 16l4.5-4.5 4 4 2.5-2.5 5 5"/><path d="M15.5 9v.01" stroke-width="2.6"/></symbol>
+  <symbol id="i-copy" viewBox="0 0 24 24"><path d="M9 9h11v11H9z"/><path d="M5 15H4V4h11v1"/></symbol>
+  <symbol id="i-edit" viewBox="0 0 24 24"><path d="M4 20l1-4L16.5 4.5l3 3L8 19z"/></symbol>
+  <symbol id="i-area" viewBox="0 0 24 24"><path d="M4 8V4h4M16 4h4v4M20 16v4h-4M8 20H4v-4"/></symbol>
+</svg>
 <div class="app">
   <header>
-    <h1>Aksara <span>Lens</span></h1>
-    <span class="spacer mobile"></span>
-    <button class="btn mobile" id="newBtnM" data-t-title="newImage" data-t="newImageShort"></button>
-    <button class="btn" id="langBtn" data-t-title="langHelp"><b>ID</b> / <b>EN</b></button>
-    <button class="btn mobile" id="setBtn" data-t-title="settings">⚙</button>
-    <div class="settings" id="settings">
+    <div class="lead">
+      <button class="icon phone result-only" id="backBtn" data-t-title="newImage"><svg aria-hidden="true"><use href="#i-back"/></svg></button>
+      <button class="pill desktop result-only" id="newBtn"><svg aria-hidden="true"><use href="#i-camera"/></svg><span data-t="newImage"></span></button>
+      <button id="langBtn" data-t-title="langHelp"><b>ID</b> / <b>EN</b></button>
+    </div>
+    <h1>Aksara Lens</h1>
+    <div class="chips desktop"><button data-script="auto" data-t="scriptAuto"></button><button data-script="sunda" data-t="sunda"></button><button data-script="jawa" data-t="jawa"></button></div>
+    <div class="tail"><button class="icon" id="setBtn" data-t-title="settings" aria-expanded="false"><svg aria-hidden="true"><use href="#i-more"/></svg></button></div>
+  </header>
+  <div class="menu" id="settings">
     <label class="ctl"><span data-t="script"></span>
       <select id="script"><option value="auto" data-t="scriptAuto"></option><option value="jawa" data-t="jawa"></option><option value="sunda" data-t="sunda"></option></select>
     </label>
@@ -296,62 +350,71 @@ function tr(key, vars = {}) { return TEXTS[key][LANG].replace(/\{(\w+)\}/g, (_, 
     <label class="ctl" data-t-title="dhaHelp"><span data-t="dha"></span>
       <select id="dda"><option value="" data-t="dhaAsPrinted"></option><option value="modern" data-t="dhaModern"></option></select>
     </label>
-    <button class="btn" id="debugBtn" data-t-title="debugHelp" data-t="debug"></button>
-    </div>
-    <span class="spacer desktop"></span>
-    <button class="btn desktop" id="cropBtn" data-t-title="selectAreaHelp" data-t="selectArea"></button>
-    <button class="btn desktop" id="newBtn" data-t="newImage"></button>
-  </header>
+    <button class="pill" id="debugBtn" data-t-title="debugHelp" data-t="debug"></button>
+    <div class="meta" id="meta"></div>
+  </div>
   <main>
     <section class="stage" id="stage">
-      <div class="drop" id="drop">
-        <h2 data-t="dropTitle"></h2>
-        <div class="mobile" style="margin-bottom:6px" data-t="dropPhone"></div>
-        <div class="desktop" data-t="dropDesktop"></div>
-        <div class="row">
-          <button class="btn primary" id="camBtn" data-t="cameraBtn"></button>
-          <button class="btn" id="fileBtn" data-t="chooseFile"></button>
+      <div class="start" id="start">
+        <div class="finder" id="finder">
+          <video id="live" playsinline muted autoplay hidden></video>
+          <div class="frame"><i></i><i></i><i></i><i></i></div>
+          <div class="ask">
+            <h2 class="phone" data-t="tapShutter"></h2>
+            <h2 class="desktop" data-t="dropHere"></h2>
+            <p class="desktop" data-t="orPaste"></p>
+            <div class="row desktop">
+              <button class="pill primary" id="fileBtn"><svg aria-hidden="true"><use href="#i-image"/></svg><span data-t="chooseFile"></span></button>
+              <button class="pill" id="liveBtn"><svg aria-hidden="true"><use href="#i-camera"/></svg><span data-t="useCamera"></span></button>
+            </div>
+          </div>
+          <div class="chips phone"><button data-script="auto" data-t="scriptAuto"></button><button data-script="sunda" data-t="sunda"></button><button data-script="jawa" data-t="jawa"></button></div>
         </div>
-        <div class="examples"><span data-t="tryExample"></span>
-          <button class="btn" data-example="sunda" data-t="sunda"></button>
-          <button class="btn" data-example="jawa" data-t="jawa"></button>
+        <div class="examples" id="examples"><span data-t="tryExample"></span>
+          <button data-example="sunda"><img src="examples/sunda.jpg" alt=""><span data-t="exampleSunda"></span></button>
+          <button data-example="jawa"><img src="examples/jawa.jpg" alt=""><span data-t="exampleJawa"></span></button>
         </div>
       </div>
-      <div class="wrap" id="wrap">
+      <div class="view" id="view"><div class="wrap" id="wrap">
         <img id="img" alt="">
         <canvas class="shade" id="shade"></canvas>
+        <div class="marks" id="marks"></div>
+        <div class="picks" id="picks"></div>
         <div class="overlay" id="overlay"></div>
         <div class="textlayer" id="textlayer"></div>
-        <div class="lensbar" id="lensbar" style="display:none"><button id="copySelBtn" class="copy" style="display:none" data-t="copy"></button><button id="selAllBtn" data-t="selectAll"></button></div>
-        <div class="busy" id="busy"><div class="spin"></div></div>
       </div>
+      <div class="lensbar" id="lensbar" hidden><button id="copySelBtn" data-t="copy"></button><button id="fixSelBtn" data-t="fix"></button><button id="selAllBtn" data-t="all"></button></div></div>
+      <div class="busy" id="busy"><div class="spin"></div></div>
       <input type="file" id="fileIn" accept="image/*">
       <input type="file" id="camIn" accept="image/*" capture="environment">
     </section>
-    <aside>
-      <div class="panel-head">
-        <b data-t="result"></b><span class="meta" id="meta"></span><span class="spacer"></span>
-        <button class="btn" id="copyBtn" disabled data-t="copyAll"></button>
-      </div>
-      <div class="scroll" id="result">
-        <div class="hint" data-t="noImage"></div>
+    <aside id="sheet">
+      <button class="grab phone" id="grab" data-t-title="resize"></button>
+      <div class="scroll" id="result"></div>
+      <div class="foot">
+        <button class="pill primary" id="copyBtn" disabled><svg aria-hidden="true"><use href="#i-copy"/></svg><span data-t="copyAll"></span></button>
+        <button class="pill phone" id="fixBtn"><svg aria-hidden="true"><use href="#i-edit"/></svg><span id="fixTxt"></span></button>
+        <button class="pill" id="cropBtn" data-t-title="selectAreaHelp"><svg aria-hidden="true"><use href="#i-area"/></svg><span class="desktop" id="cropTxt"></span></button>
       </div>
     </aside>
   </main>
+  <nav class="bar" id="bar">
+    <button class="side" id="barFile" data-t-title="gallery"><svg aria-hidden="true"><use href="#i-image"/></svg></button>
+    <button class="shutter" id="shutter" data-t-title="takePhoto"><span aria-hidden="true">ᮃ</span></button>
+    <button class="side" id="barExample" data-t="example"></button>
+  </nav>
 </div>
-<nav class="bar mobile" id="bar">
-  <button id="barCam" class="primary"><span>📷</span><b data-t="camera"></b></button>
-  <button id="barFile"><span>🖼</span><b data-t="gallery"></b></button>
-  <button id="barCrop"><span>⬚</span><b id="barCropTxt" data-t="barArea"></b></button>
-  <button id="barCopy"><span>⧉</span><b data-t="copy"></b></button>
-</nav>
-<div class="toast" id="toast"></div>
+<div class="toast" id="toast" role="status"></div>
 <script>
 const $ = (id) => document.getElementById(id);
-const state = { dataUrl: null, natW: 0, natH: 0, crop: null, res: null, cropMode: false, sel: -1, req: 0, edited: null, failed: null };
+const state = { dataUrl: null, natW: 0, natH: 0, crop: null, res: null, cropMode: false, sel: -1, req: 0, edits: {}, failed: null };
+const phone = matchMedia("(max-width: 899px)");
 function showTexts() {
   for (const el of document.querySelectorAll("[data-t]")) el.innerHTML = tr(el.dataset.t);
-  for (const el of document.querySelectorAll("[data-t-title]")) el.title = tr(el.dataset.tTitle);
+  for (const el of document.querySelectorAll("[data-t-title]")) {
+    el.title = tr(el.dataset.tTitle);
+    if (!el.textContent.trim() || el.id === "shutter") el.setAttribute("aria-label", el.title);
+  }
 }
 showTexts();
 // in place, so the image, the reading and what the user typed stay
@@ -359,15 +422,18 @@ function setLang(lang) {
   LANG = document.documentElement.lang = lang;
   try { localStorage.setItem("lens.lang", lang); } catch { /* storage blocked: only for this visit */ }
   const url = new URL(location.href);
-  if (url.searchParams.has("lang")) { url.searchParams.delete("lang"); history.replaceState(null, "", url); }  // it would win on reload
-  showTexts(); cropLabels();
-  if (state.failed !== null) showFailed(); else if (state.res) render();
-  selectionLabel();
+  if (url.searchParams.has("lang")) { url.searchParams.delete("lang"); history.replaceState(history.state, "", url); }  // it would win on reload
+  showTexts(); buttonLabels();
+  if (state.failed !== null || state.res) renderText();
   window.dispatchEvent(new Event("languagechange"));  // web/engine.js shows its loading line again
 }
 
-function toast(msg) { const t = $("toast"); t.textContent = msg; t.classList.add("on"); setTimeout(() => t.classList.remove("on"), 1400); }
-function confClass(c) { return c >= 0.85 ? "good" : c >= 0.6 ? "warn" : "bad"; }
+let toastEnd;
+function toast(msg, ms = 1600) {
+  const t = $("toast");
+  t.textContent = msg; t.classList.add("on");
+  clearTimeout(toastEnd); toastEnd = setTimeout(() => t.classList.remove("on"), ms);
+}
 function esc(s) { return s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c])); }
 
 async function loadModels() {
@@ -385,6 +451,7 @@ async function loadModels() {
     el.value = saved[k];
     if (el.tagName === "SELECT" && el.selectedIndex < 0) el.value = before;  // option no longer offered (e.g. a removed model set)
   }
+  scriptChips();
 }
 function savePrefs() {
   localStorage.setItem("lens.prefs2", JSON.stringify(Object.fromEntries(["script", "modelSet", "compareSet", "mode", "prep", "dda", "onlyAksara"].map((k) => [k, $(k).value]))));
@@ -394,13 +461,46 @@ function setImage(file) {
   if (!file || !file.type.startsWith("image/")) return toast(tr("notImage"));
   const fr = new FileReader();
   fr.onload = () => {
-    state.dataUrl = fr.result; state.crop = null; state.res = null; state.failed = null;
     const img = $("img");
-    img.onload = () => { state.natW = img.naturalWidth; state.natH = img.naturalHeight;
-      $("drop").style.display = "none"; $("wrap").style.display = "block"; runOcr(); };
+    img.onload = () => {
+      stopLive();
+      clearReading();
+      state.dataUrl = fr.result; state.natW = img.naturalWidth; state.natH = img.naturalHeight;
+      if (!(history.state && history.state.photo)) history.pushState({ photo: 1 }, "");  // the phone's back button leaves the photo, not the page
+      document.body.classList.add("has-image");
+      $("examples").classList.remove("open");
+      $("view").scrollTop = 0;
+      fitImage(); drawPhoto(); runOcr();
+    };
+    img.onerror = () => toast(tr("notImage"));
     img.src = fr.result;
   };
   fr.readAsDataURL(file);
+}
+function clearReading() {
+  Object.assign(state, { crop: null, res: null, failed: null, sel: -1, edits: {} });
+  document.body.classList.remove("has-result", "checking");
+  $("sheet").classList.remove("sized"); $("sheet").style.height = "";
+  setCropMode(false);
+}
+function closeImage() {
+  state.req++;  // an answer still on its way is for a photo that is gone
+  state.dataUrl = null;
+  clearReading();
+  document.body.classList.remove("has-image");
+  $("busy").classList.remove("on");
+  $("result").innerHTML = $("meta").textContent = "";
+  if (cam.wanted) startLive();
+}
+// a phone shows the photo as wide as the screen, a laptop shows all of it; what does not fit can be scrolled to
+function fitImage() {
+  const { clientWidth: w, clientHeight: h } = $("stage"), img = $("img");
+  if (!state.dataUrl || !w || !h) return false;
+  const k = phone.matches ? w / state.natW : Math.max(Math.min(w / state.natW, h / state.natH), 0.45 * w / state.natW);
+  const width = Math.round(state.natW * k) + "px", height = Math.round(state.natH * k) + "px";
+  if (img.style.width === width && img.style.height === height) return false;
+  img.style.width = width; img.style.height = height;
+  return true;
 }
 
 // optional spelling rule: old prints draw dha with the ꦣ shape, modern spelling is ꦝ
@@ -426,71 +526,120 @@ async function runOcr() {
     if (req !== state.req) return;
     if (!r.ok) throw new Error(j.text ? tr(j.text) : j.error || r.statusText);  // text: a key of TEXTS (web/worker.js)
     if ($("dda").value === "modern") modernDda(j);
-    state.res = j; state.sel = -1; state.edited = null; state.failed = null; render();
+    Object.assign(state, { res: j, sel: -1, edits: {}, failed: null });
+    renderText(); drawPhoto(); showFirstLine();
   } catch (e) {
-    if (req === state.req) { state.failed = String(e.message || e); showFailed(); }
+    if (req === state.req) { state.res = null; state.failed = String(e.message || e); renderText(); drawPhoto(); }
   } finally { if (req === state.req) $("busy").classList.remove("on"); }
 }
-function showFailed() { $("result").innerHTML = `<div class="err">${tr("failed", { error: esc(state.failed) })}</div>`; }
 
-function render() {
+// what lies on the photo: the area, light on the lines, the text layer (and boxes in the debug view)
+function drawPhoto() {
   const res = state.res, ov = $("overlay"), img = $("img");
   ov.innerHTML = "";
+  if (!state.dataUrl) return;
   const sx = img.clientWidth / state.natW, sy = img.clientHeight / state.natH;
   const place = (el, b) => Object.assign(el.style, { left: b[0] * sx + "px", top: b[1] * sy + "px", width: b[2] * sx + "px", height: b[3] * sy + "px" });
   if (state.crop) { const c = document.createElement("div"); c.className = "sel-rect"; place(c, [state.crop.x, state.crop.y, state.crop.w, state.crop.h]); ov.appendChild(c); }
-  if (!res) { drawLensLayer(null, sx, sy); return; }
-  const lens = !document.body.classList.contains("debug");
   drawLensLayer(res, sx, sy);
+  selectionLabel();
+  if (!res || !document.body.classList.contains("debug")) return;
   const level = leveller(res), sheet = document.createElement("div");
   Object.assign(sheet.style, { position: "absolute", inset: 0, transform: `rotate(${res.turn || 0}deg)` });
   ov.appendChild(sheet);
-  if (!lens) res.lines.forEach((ln, i) => {
+  res.lines.forEach((ln, i) => {
     if (!ln.text) return;
-    const low = ln.chunks.some((c) => c.low.length);
     // shrink the full-width line box to the union of its chunks
     const parts = ln.chunks.map((c) => level(c.box)), whole = level(ln.box);
     const xs = parts.map((b) => b[0]), xe = parts.map((b) => b[0] + b[2]);
-    const b = [Math.min(...xs), whole[1], Math.max(...xe) - Math.min(...xs), whole[3]];
     const d = document.createElement("div");
-    d.className = "box" + (low ? " low" : "") + (i === state.sel ? " sel" : "");
-    d.title = ln.text; place(d, b); d.onclick = (e) => { e.stopPropagation(); select(i); };
+    d.className = "box" + (ln.chunks.some((c) => c.low.length) ? " low" : "") + (i === state.sel ? " sel" : "");
+    d.title = ln.text; place(d, [Math.min(...xs), whole[1], Math.max(...xe) - Math.min(...xs), whole[3]]);
+    d.onclick = () => select(i);
     sheet.appendChild(d);
-    if (document.body.classList.contains("debug") && ln.chunks.length > 1)
-      parts.forEach((p) => { const cd = document.createElement("div"); cd.className = "box chunk"; place(cd, p); sheet.appendChild(cd); });
+    if (parts.length > 1) parts.forEach((p) => { const cd = document.createElement("div"); cd.className = "box chunk"; place(cd, p); sheet.appendChild(cd); });
   });
+}
 
-  const nLow = res.lines.reduce((a, l) => a + l.chunks.reduce((b, c) => b + c.low.length, 0), 0);
+const lineText = (i) => i in state.edits ? state.edits[i] : state.res.lines[i].text;
+const fullText = () => state.res ? state.res.lines.map((_, i) => lineText(i)).filter(Boolean).join("\n") : "";
+// a line with the letters the model is unsure of in yellow, until the user has typed in it
+function marked(i) {
+  const ln = state.res.lines[i];
+  if (i in state.edits || !ln.cells || ln.cells.map((c) => c.t).join("") !== ln.text) return esc(lineText(i));
+  return ln.cells.map((c) => c.low ? `<mark${/[\u1B80-\u1BBF]/.test(c.t) ? ' class="su"' : ""}>${esc(c.t)}</mark>` : esc(c.t)).join("");
+}
+function renderText() {
+  const res = state.res, out = $("result");
+  document.body.classList.add("has-result");
+  $("copyBtn").disabled = $("fixBtn").disabled = !fullText();
+  buttonLabels();
+  if (state.failed !== null) { out.innerHTML = `<div class="err">${tr("failed", { error: esc(state.failed) })}</div>`; return; }
+  const read = res.lines.map((ln, i) => ({ ln, i })).filter(({ ln }) => ln.text);
+  const unsure = read.reduce((n, { ln }) => n + (ln.cells || []).filter((c) => c.low).length, 0);
+  const scripts = res.scripts || [res.script];
   const auto = res.auto ? ` · ${tr("autoScript", { scores: Object.entries(res.auto).map(([k, v]) => `${k} ${(v * 100).toFixed(0)}%`).join(", ") })}` : "";
-  $("meta").textContent = `${res.script} · ${tr("sure", { p: (res.conf * 100).toFixed(0) })} · ${res.ms} ms${auto}`;
-  $("copyBtn").disabled = $("barCopy").disabled = !res.text;
-  // keep what the user typed: render() runs again on every line tap
-  const shown = state.edited !== null ? state.edited : res.text;
-  let h = `<div class="fulltext" id="fulltext" contenteditable="true" spellcheck="false">${esc(shown) || `<span class='meta'>${tr("noText")}</span>`}</div>
-    <div class="hint">${tr("editable")} ${nLow ? `<b style="color:var(--warn)">${tr("unsureChars", { n: nLow })}</b> ${tr("yellowBoxes")}` : ""}</div>
-    ${res.text ? `<div class="saverow"><button class="btn" id="saveBtn" title="${tr("saveHelp")}">${tr("save")}</button>
-      <span class="hint">${tr("saveHint")}</span></div>` : ""}`;
-  if (res.compare) h += `<div class="cmp"><div class="meta">${tr("comparedWith", { name: esc($("compareSet").selectedOptions[0].text) })} · ${tr("sure", { p: (res.compare.conf * 100).toFixed(0) })}</div><div class="t">${esc(res.compare.text) || "—"}</div></div><div style="height:12px"></div>`;
-  h += `<div class="lines">`;
-  res.lines.forEach((ln, i) => {
-    if (!ln.text) return;
-    const lows = ln.chunks.flatMap((c) => c.low);
+  $("meta").textContent = `${tr("sure", { p: (res.conf * 100).toFixed(0) })} · ${res.ms} ms${auto}`;
+  let h = read.length ? `<div class="title"><h2>${tr(scripts.length > 1 ? "titleBoth" : scripts[0] === "jawa" ? "titleJawa" : "titleSunda")}</h2>
+    <span class="meta">${tr("lineCount", { n: read.length })}</span></div>` : `<div class="hint">${tr("noText")}</div>`;
+  if (unsure) h += `<div class="hint"><mark>${tr("unsureMark", { n: unsure })}</mark> ${tr("unsureHint")}</div>`;
+  h += `<div class="fulltext" id="fulltext">${read.map(({ i }) => `<div data-i="${i}">${marked(i)}</div>`).join("")}</div><div class="lines">`;
+  for (const { ln, i } of read) {
+    const lows = ln.chunks.flatMap((c) => c.low).filter((l) => l.ch.trim());
     h += `<div class="ln${i === state.sel ? " sel" : ""}" data-i="${i}">
-      <div class="t">${esc(ln.text)}</div>
-      <div class="m"><span class="pill ${confClass(ln.conf)}">${(ln.conf * 100).toFixed(0)}%</span>
-        <span>${tr("line", { n: i + 1 })}</span>${ln.chunks.length > 1 ? `<span>${tr("pieces", { n: ln.chunks.length })}</span>` : ""}
-        ${lows.length ? `<span class="pill warn">${tr("unsure", { n: lows.length })}</span>` : ""}<span class="spacer"></span>
-        <button class="btn" data-copy="${i}" style="padding:2px 8px;font-size:11px">${tr("copy")}</button></div>
-      <div class="lowlist">${lows.map((l) => `<div><span class="c">${esc(l.ch)}</span><span class="pill ${confClass(l.p)}">${(l.p * 100).toFixed(0)}%</span>
-        <span class="a">${l.alts.map((a) => `<span>${esc(a.ch)}</span> ${a.label} ${(a.p * 100).toFixed(0)}%`).join(" · ")}</span></div>`).join("")}</div>
+      <canvas data-strip="${i}" height="46"></canvas>
+      <div class="t" contenteditable="true" spellcheck="false" role="textbox" aria-label="${tr("line", { n: i + 1 })}">${marked(i)}</div>
+      ${lows.length ? `<div class="lowlist">${lows.map((l) => `<div>${l.alts.map((a) => `${a.ch.trim() && a.ch !== "∅" ? `<span>${esc(a.ch)}</span>` : tr("nothing")} ${(a.p * 100).toFixed(0)}%`).slice(0, 2).join(` ${tr("orElse")} `)}</div>`).join("")}</div>` : ""}
+      <div class="m meta">${(ln.conf * 100).toFixed(0)}%</div>
       <div class="dbg">${ln.chunks.map((c) => c.input_png ? `<img src="${c.input_png}" title="${esc(c.text)}">` : "").join("")}</div>
     </div>`;
-  });
-  $("result").innerHTML = h + "</div>";
-  $("fulltext").oninput = (e) => { state.edited = e.target.innerText; };
+  }
+  h += "</div>";
+  if (res.compare) h += `<div class="cmp"><div class="meta">${tr("comparedWith", { name: esc($("compareSet").selectedOptions[0].text) })} · ${tr("sure", { p: (res.compare.conf * 100).toFixed(0) })}</div><div class="t">${esc(res.compare.text) || "—"}</div></div>`;
+  if (read.length) h += `<div class="saverow"><button class="pill" id="saveBtn" title="${tr("saveHelp")}">${tr("save")}</button></div>`;
+  out.innerHTML = h;
   if ($("saveBtn")) $("saveBtn").onclick = saveCorrection;
-  $("result").querySelectorAll(".ln").forEach((el) => el.onclick = () => select(+el.dataset.i));
-  $("result").querySelectorAll("[data-copy]").forEach((b) => b.onclick = (e) => { e.stopPropagation(); copy(res.lines[+b.dataset.copy].text); });
+  // a tap on a line of the plain text opens it for correcting; a long press selects text as usual
+  $("fulltext").onclick = (e) => { const d = e.target.closest("[data-i]"); if (d && window.getSelection().isCollapsed) check(+d.dataset.i); };
+  out.querySelectorAll(".ln").forEach((el) => {
+    const i = +el.dataset.i, t = el.querySelector(".t");
+    el.onclick = () => select(i);
+    t.oninput = () => { state.edits[i] = t.innerText.replace(/\s*\n\s*/g, " ").trim(); $("copyBtn").disabled = !fullText(); };
+    t.onkeydown = (e) => { if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); t.blur(); } };
+    t.onpaste = (e) => { e.preventDefault(); document.execCommand("insertText", false, e.clipboardData.getData("text/plain").replace(/\s*\n\s*/g, " ")); };
+  });
+  const seen = new IntersectionObserver((es) => es.forEach((e) => { if (e.isIntersecting) { seen.unobserve(e.target); drawStrip(e.target); } }), { root: out, rootMargin: "200px" });
+  out.querySelectorAll("[data-strip]").forEach((c) => seen.observe(c));
+}
+// the line as it is on the photo, levelled, above its text
+function drawStrip(cv) {
+  const res = state.res, ln = res && res.lines[cv.dataset.strip], b = ln && inkBox(ln, leveller(res));
+  if (!b) return cv.remove();
+  const pad = b[3] * 0.25, w = b[2] + 2 * pad, h = b[3] + 2 * pad, dpr = window.devicePixelRatio || 1;
+  const k = Math.min(46 / h, (cv.parentElement.clientWidth - 24) / w) * dpr;
+  cv.width = Math.round(w * k); cv.height = Math.round(h * k);
+  cv.style.width = cv.width / dpr + "px";
+  const g = cv.getContext("2d");
+  g.scale(k, k); g.translate(pad - b[0], pad - b[1]);
+  g.translate(state.natW / 2, state.natH / 2); g.rotate(-(res.turn || 0) * Math.PI / 180); g.translate(-state.natW / 2, -state.natH / 2);
+  g.drawImage($("img"), 0, 0, state.natW, state.natH);
+}
+// the lines one by one, each under its piece of the photo (always there on a laptop)
+function check(i = -1) {
+  document.body.classList.add("checking");
+  $("sheet").classList.remove("sized"); $("sheet").style.height = "";
+  buttonLabels();
+  if (i < 0) return;
+  if (state.sel !== i) select(i);
+  const t = $("result").querySelector(`.ln[data-i="${i}"] .t`);
+  if (!t) return;
+  t.focus({ preventScroll: true });
+  const r = document.createRange(); r.selectNodeContents(t); r.collapse(false);
+  const s = window.getSelection(); s.removeAllRanges(); s.addRange(r);
+}
+function buttonLabels() {
+  $("fixTxt").textContent = tr(document.body.classList.contains("checking") ? "done" : "fix");
+  $("cropTxt").textContent = tr(state.crop || state.cropMode ? "clearArea" : "selectArea");
 }
 
 // ---------------------------------------------------------------- Lens view
@@ -523,10 +672,12 @@ function drawLensLayer(res, sx, sy) {
   const over = turn ? Math.ceil((Math.hypot(W, H) - W) / 2) : 0;
   $("wrap").style.overflow = turn ? "hidden" : "";
   const lines = res ? res.lines.map((ln, i) => ({ ln, i, b: ln.text ? inkBox(ln, level) : null })).filter((x) => x.b) : [];
-  $("lensbar").style.display = lines.length ? "flex" : "none";
+  const marks = $("marks");
+  marks.innerHTML = $("picks").innerHTML = "";
+  marks.style.transform = $("picks").style.transform = `rotate(${turn}deg)`;
   if (!lines.length) return;
-  // dim everything, then cut the text out of the shade and give it a soft glow
-  g.fillStyle = "rgba(0,0,0,.48)"; g.fillRect(0, 0, W, H);
+  // dim everything, cut the text out of the shade and put light on it
+  g.fillStyle = "rgba(0,0,0,.3)"; g.fillRect(0, 0, W, H);
   g.translate(W / 2, H / 2); g.rotate(turn * Math.PI / 180); g.translate(-W / 2, -H / 2);
   const rects = lines.map(({ b }) => {
     const pad = Math.max(2, b[3] * sy * 0.12);
@@ -534,11 +685,11 @@ function drawLensLayer(res, sx, sy) {
   });
   g.globalCompositeOperation = "destination-out";
   for (const [x, y, w, h, r] of rects) { g.beginPath(); g.roundRect(x, y, w, h, r); g.fill(); }
-  g.globalCompositeOperation = "source-over";
-  g.shadowColor = "rgba(255,255,255,.55)"; g.shadowBlur = 10;
-  g.strokeStyle = "rgba(255,255,255,.45)"; g.lineWidth = 1.2;
-  for (const [x, y, w, h, r] of rects) { g.beginPath(); g.roundRect(x, y, w, h, r); g.stroke(); }
-  g.shadowBlur = 0;
+  for (const [x, y, w, h, r] of rects) {
+    const d = document.createElement("div");
+    Object.assign(d.style, { left: x + "px", top: y + "px", width: w + "px", height: h + "px", borderRadius: r + "px" });
+    marks.appendChild(d);
+  }
   // invisible text, stretched over the ink of each line; <br> makes a copied selection keep its lines
   // each letter sits where the model read it (server: "cells"); without them the line is stretched.
   // Every line owns a full-width band reaching halfway to its neighbours, so a touch or drag that
@@ -559,6 +710,7 @@ function drawLensLayer(res, sx, sy) {
     row.appendChild(s);
     const natural = s.getBoundingClientRect().width || 1;
     s.style.transform = `scaleX(${Math.max(0.05, (box[2] * sx + 1.5) / natural)})`;  // +1.5 px: no seams between letters
+    s.at = [box[0] * sx, box[1] * sy, box[2] * sx, h];
   };
   for (const { ln, i, b } of lines) {
     const [top, bot] = band.get(i);
@@ -595,7 +747,7 @@ $("textlayer").addEventListener("pointerup", (e) => {
   const before = selectedText(), sameLine = state.tapLine === line && before;
   setTimeout(() => {
     if (sameLine) { window.getSelection().removeAllRanges(); state.tapLine = null; }
-    else { selectLine(line); state.tapLine = line; }
+    else { selectLine(line); state.tapLine = line; select(+line); }
   }, 30);
 });
 // the copied text is built from whole letters (a letter with its marks is never cut), one line per line
@@ -604,15 +756,34 @@ function selectedText() {
   if (!s.rangeCount || s.isCollapsed || !$("textlayer").contains(s.anchorNode)) return "";
   const range = s.getRangeAt(0), out = [];
   for (const row of $("textlayer").querySelectorAll(".tline")) {
-    const t = [...row.querySelectorAll(".tl")].filter((sp) => range.intersectsNode(sp.firstChild || sp)).map((sp) => sp.textContent).join("");
+    const all = [...row.querySelectorAll(".tl")], some = all.filter((sp) => range.intersectsNode(sp.firstChild || sp));
+    const t = some.length === all.length ? lineText(+row.dataset.line) : some.map((sp) => sp.textContent).join("");  // a whole line: with its corrections
     if (t.trim()) out.push(t.trim());
   }
   return out.join("\n");
 }
+// the buttons float above the selected letters, or below when there is no room
 function selectionLabel() {
-  const t = selectedText();
-  $("copySelBtn").style.display = t ? "" : "none";
-  $("copySelBtn").textContent = t ? tr("copyCount", { n: [...t.replace(/\s/g, "")].length }) : tr("copy");
+  const bar = $("lensbar"), t = state.res ? selectedText() : "";
+  bar.hidden = !t;
+  $("picks").innerHTML = "";
+  if (!t) return;
+  const range = window.getSelection().getRangeAt(0), view = $("view"), v = view.getBoundingClientRect();
+  const rects = [];
+  for (const row of $("textlayer").querySelectorAll(".tline")) {
+    const some = [...row.querySelectorAll(".tl")].filter((sp) => range.intersectsNode(sp.firstChild || sp));
+    if (!some.length) continue;
+    rects.push(...some.map((sp) => sp.getBoundingClientRect()));
+    const [x, y, , h] = some[0].at, last = some[some.length - 1].at, pad = Math.max(2, h * 0.12), d = document.createElement("div");
+    Object.assign(d.style, { left: x - pad + "px", top: y - pad + "px", width: last[0] + last[2] - x + 2 * pad + "px", height: h + 2 * pad + "px", borderRadius: Math.min(10, h * 0.3) + "px" });
+    $("picks").appendChild(d);
+  }
+  const left = Math.min(...rects.map((r) => r.left)), right = Math.max(...rects.map((r) => r.right));
+  const top = Math.min(...rects.map((r) => r.top)), bottom = Math.max(...rects.map((r) => r.bottom));
+  const inside = (x, most) => Math.max(8, Math.min(x, most - 8));
+  const y = top - v.top >= bar.offsetHeight + 16 ? top - bar.offsetHeight - 10 : bottom + 14;
+  bar.style.left = inside((left + right - bar.offsetWidth) / 2 - v.left, v.width - bar.offsetWidth) + view.scrollLeft + "px";
+  bar.style.top = inside(y - v.top, v.height - bar.offsetHeight) + view.scrollTop + "px";
 }
 document.addEventListener("selectionchange", selectionLabel);
 function selectAllText() {
@@ -628,8 +799,16 @@ document.addEventListener("copy", (e) => {
 });
 
 function select(i) {
-  state.sel = state.sel === i ? -1 : i; render();
-  const el = $("result").querySelector(`.ln[data-i="${i}"]`); if (el) el.scrollIntoView({ block: "nearest", behavior: "smooth" });
+  state.sel = i;
+  $("result").querySelectorAll(".ln").forEach((el) => {
+    el.classList.toggle("sel", +el.dataset.i === i);
+    if (+el.dataset.i === i) el.scrollIntoView({ block: "nearest" });
+  });
+  if (document.body.classList.contains("debug")) drawPhoto();
+}
+function showFirstLine() {
+  const v = $("view"), rows = [...$("marks").children].map((d) => d.offsetTop);
+  if (rows.length && Math.min(...rows) > v.clientHeight * 0.6) v.scrollTop = Math.min(...rows) - 90;
 }
 async function saveCorrection() {
   const res = state.res, btn = $("saveBtn");
@@ -637,7 +816,7 @@ async function saveCorrection() {
   btn.disabled = true;
   try {
     const body = { image: state.dataUrl, script: res.script, model_set: $("modelSet").value, crop: state.crop,
-      read: res.text, truth: state.edited !== null ? state.edited : res.text,
+      read: res.text, truth: fullText(),
       lines: res.lines.filter((l) => l.text).map((l) => ({ box: l.box, text: l.text, turn: res.turn || 0 })) };
     const r = await fetch("/api/correction", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
     const j = await r.json();
@@ -675,49 +854,131 @@ function down(e) { if (!state.cropMode || !state.dataUrl) return; e.preventDefau
 function move(e) {
   if (!drag) return; const p = imgPoint(e);
   state.crop = { x: Math.min(drag.x, p.x), y: Math.min(drag.y, p.y), w: Math.abs(p.x - drag.x), h: Math.abs(p.y - drag.y) };
-  const keep = state.res; state.res = null; render(); state.res = keep;
+  const keep = state.res; state.res = null; drawPhoto(); state.res = keep;
 }
 function up() {
   if (!drag) return; drag = null;
-  if (!state.crop || state.crop.w < 8 || state.crop.h < 8) { state.crop = null; render(); return; }
+  if (!state.crop || state.crop.w < 8 || state.crop.h < 8) { state.crop = null; drawPhoto(); return; }
   setCropMode(false); runOcr();
 }
-function setCropMode(on) { state.cropMode = on; $("cropBtn").classList.toggle("on", on); $("barCrop").classList.toggle("on", on);
+function setCropMode(on) {
+  state.cropMode = on;
+  $("cropBtn").classList.toggle("on", on);
   document.body.classList.toggle("crop-mode", on);
-  cropLabels();
-  if (on) toast(tr("dragToSelect")); }
-function cropLabels() {
-  $("cropBtn").textContent = tr(state.cropMode ? "dragOnImage" : state.crop ? "clearArea" : "selectArea");
-  $("barCropTxt").textContent = tr(state.cropMode ? "barDrag" : state.crop ? "barClearArea" : "barArea");
+  buttonLabels();
+  if (on) toast(tr("dragToSelect"));
 }
 
 $("wrap").addEventListener("mousedown", down); window.addEventListener("mousemove", move); window.addEventListener("mouseup", up);
 $("wrap").addEventListener("touchstart", down, { passive: false }); window.addEventListener("touchmove", move, { passive: false }); window.addEventListener("touchend", up);
 $("cropBtn").onclick = () => {
-  if (state.crop && !state.cropMode) { state.crop = null; setCropMode(false); return runOcr(); }
-  setCropMode(!state.cropMode);
+  if (state.cropMode) return setCropMode(false);
+  if (state.crop) { state.crop = null; setCropMode(false); return runOcr(); }
+  document.body.classList.remove("checking");
+  setCropMode(true);
 };
-$("selAllBtn").onclick = (e) => { e.stopPropagation(); selectAllText(); };
+$("selAllBtn").onclick = selectAllText;
+$("fixSelBtn").onclick = () => {
+  const row = [...$("textlayer").querySelectorAll(".tline")].find((r) => window.getSelection().containsNode(r, true));
+  window.getSelection().removeAllRanges();
+  check(row ? +row.dataset.line : -1);
+};
 // keep the selection: tapping a button would otherwise clear it before the click arrives
-for (const id of ["selAllBtn", "copySelBtn"]) {
+for (const id of ["selAllBtn", "copySelBtn", "fixSelBtn"]) {
   $(id).addEventListener("mousedown", (e) => e.preventDefault());
   $(id).addEventListener("touchstart", (e) => e.stopPropagation(), { passive: true });
 }
-$("copySelBtn").onclick = (e) => { e.stopPropagation(); const t = selectedText(); if (t) { copy(t); window.getSelection().removeAllRanges(); } };
+$("copySelBtn").onclick = () => { const t = selectedText(); if (t) { copy(t); window.getSelection().removeAllRanges(); } };
 $("textlayer").addEventListener("mousedown", (e) => e.stopPropagation());
 $("textlayer").addEventListener("touchstart", (e) => e.stopPropagation(), { passive: true });
 $("debugBtn").onclick = () => { document.body.classList.toggle("debug"); $("debugBtn").classList.toggle("on"); runOcr(); };
 $("langBtn").onclick = () => setLang(LANG === "id" ? "en" : "id");
-$("newBtn").onclick = () => { state.dataUrl = null; state.res = null; state.failed = null; state.crop = null; $("wrap").style.display = "none"; $("drop").style.display = "block"; $("result").innerHTML = ""; $("meta").textContent = ""; };
-$("copyBtn").onclick = $("barCopy").onclick = () => copy(($("fulltext") || {}).innerText || "");
-$("barCam").onclick = () => $("camIn").click();
-$("barFile").onclick = () => $("fileIn").click();
-$("barCrop").onclick = () => { if (!state.dataUrl) return toast(tr("takePhotoFirst")); $("cropBtn").onclick(); };
-$("setBtn").onclick = () => { $("settings").classList.toggle("open"); $("setBtn").classList.toggle("on"); };
-$("newBtnM").onclick = () => $("newBtn").onclick();
-$("barCopy").disabled = true;
-$("fileBtn").onclick = () => $("fileIn").click();
-$("camBtn").onclick = () => $("camIn").click();
+$("backBtn").onclick = $("newBtn").onclick = () => { if (history.state && history.state.photo) history.back(); else closeImage(); };
+window.addEventListener("popstate", (e) => { if (state.dataUrl && !(e.state && e.state.photo)) closeImage(); });
+if (history.state && history.state.photo) history.replaceState(null, "");  // reloaded: the photo is gone
+$("copyBtn").onclick = () => copy(fullText());
+$("fixBtn").onclick = () => {
+  if (!document.body.classList.contains("checking")) return check();
+  document.body.classList.remove("checking");
+  renderText();
+};
+$("barFile").onclick = $("fileBtn").onclick = () => $("fileIn").click();
+$("barExample").onclick = (e) => { e.stopPropagation(); $("examples").classList.toggle("open"); };
+$("finder").addEventListener("click", () => $("examples").classList.remove("open"));
+function openMenu(on) {
+  $("settings").classList.toggle("open", on);
+  $("setBtn").setAttribute("aria-expanded", $("settings").classList.contains("open"));
+}
+$("setBtn").onclick = (e) => { e.stopPropagation(); openMenu(); };
+document.addEventListener("pointerdown", (e) => { if (!e.target.closest("#settings, #setBtn")) openMenu(false); });
+document.addEventListener("keydown", (e) => { if (e.key === "Escape") { openMenu(false); setCropMode(false); } });
+function scriptChips() {
+  document.querySelectorAll("[data-script]").forEach((b) => {
+    const on = b.dataset.script === $("script").value;
+    b.classList.toggle("on", on); b.setAttribute("aria-pressed", on);
+  });
+}
+document.querySelectorAll("[data-script]").forEach((b) => b.onclick = () => { $("script").value = b.dataset.script; settingChanged(); });
+scriptChips();
+function settingChanged() { scriptChips(); savePrefs(); runOcr(); }
+
+// the sheet with the text: drag its handle, or tap it for more or less
+$("grab").addEventListener("pointerdown", (e) => {
+  const sheet = $("sheet"), h0 = sheet.offsetHeight, most = sheet.parentElement.clientHeight, y0 = e.clientY;
+  const set = (h) => { sheet.classList.add("sized"); sheet.style.height = Math.max(104, Math.min(h, most * 0.92)) + "px"; };
+  let moved = false;
+  sheet.classList.add("moving");
+  $("grab").setPointerCapture(e.pointerId);
+  $("grab").onpointermove = (m) => { if (moved || Math.abs(m.clientY - y0) > 5) { moved = true; set(h0 + y0 - m.clientY); } };
+  $("grab").onpointerup = $("grab").onpointercancel = () => {
+    $("grab").onpointermove = $("grab").onpointerup = $("grab").onpointercancel = null;
+    sheet.classList.remove("moving");
+    if (!moved) set(h0 > most * 0.6 ? most * 0.4 : most * 0.84);
+  };
+});
+
+// ---------------------------------------------------------------- camera
+// The picture of the camera stays in the page; only a photo that is taken is read. Browsers give the camera to
+// https and localhost only: elsewhere, or when it is refused, the button opens the phone's camera app instead.
+const cam = { stream: null, wanted: false, blocked: !(navigator.mediaDevices && navigator.mediaDevices.getUserMedia), starting: false };
+async function startLive() {
+  if (cam.stream || cam.starting) return;
+  cam.starting = cam.wanted = true;
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: false,
+      video: { facingMode: "environment", width: { ideal: 1920 }, height: { ideal: 1440 } } });
+    if (state.dataUrl || document.hidden || !cam.wanted) return stream.getTracks().forEach((t) => t.stop());
+    cam.stream = stream;
+    $("live").srcObject = stream; $("live").hidden = false;
+    document.body.classList.add("live");
+    $("live").play().catch(() => {});
+  } catch {
+    cam.blocked = true; cam.wanted = false;
+    toast(tr("cameraBlocked"), 4000);
+  } finally { cam.starting = false; }
+}
+function stopLive() {
+  if (cam.stream) cam.stream.getTracks().forEach((t) => t.stop());
+  cam.stream = null;
+  $("live").srcObject = null; $("live").hidden = true;
+  document.body.classList.remove("live");
+}
+// what is seen is what is read: the part of the frame inside the finder
+function takePhoto() {
+  const v = $("live"), w = v.videoWidth, h = v.videoHeight;
+  if (!w || !h) return;
+  const k = Math.max(v.clientWidth / w, v.clientHeight / h), cw = Math.min(w, v.clientWidth / k), ch = Math.min(h, v.clientHeight / k);
+  const cv = document.createElement("canvas");
+  cv.width = Math.round(cw); cv.height = Math.round(ch);
+  cv.getContext("2d").drawImage(v, (w - cw) / 2, (h - ch) / 2, cw, ch, 0, 0, cv.width, cv.height);
+  cv.toBlob((b) => setImage(new File([b], "photo.jpg", { type: "image/jpeg" })), "image/jpeg", 0.94);
+}
+$("shutter").onclick = $("liveBtn").onclick = () => { if (cam.stream) takePhoto(); else if (cam.blocked) $("camIn").click(); else startLive(); };
+document.addEventListener("visibilitychange", () => { if (document.hidden) stopLive(); else if (cam.wanted && !state.dataUrl) startLive(); });
+// no question on the first visit: the camera starts by itself only where it was allowed before
+if (phone.matches && !cam.blocked && navigator.permissions)
+  navigator.permissions.query({ name: "camera" }).then((p) => { if (p.state === "granted" && !state.dataUrl) startLive(); }).catch(() => {});
+
 document.querySelectorAll("[data-example]").forEach((b) => b.onclick = async () => {
   try {
     const r = await fetch(`examples/${b.dataset.example}.jpg`);
@@ -725,15 +986,16 @@ document.querySelectorAll("[data-example]").forEach((b) => b.onclick = async () 
     setImage(new File([await r.blob()], `${b.dataset.example}.jpg`, { type: "image/jpeg" }));
   } catch (e) { toast(tr("failed", { error: e.message || e })); }
 });
-$("fileIn").onchange = (e) => setImage(e.target.files[0]);
-$("camIn").onchange = (e) => setImage(e.target.files[0]);
-for (const id of ["script", "modelSet", "compareSet", "mode", "prep", "dda", "onlyAksara"]) $(id).onchange = runOcr;
+// emptied after use: choosing the same file again must count as a change
+for (const id of ["fileIn", "camIn"]) $(id).onchange = (e) => { const f = e.target.files[0]; if (f) setImage(f); e.target.value = ""; };
+for (const id of ["script", "modelSet", "compareSet", "mode", "prep", "dda", "onlyAksara"]) $(id).onchange = settingChanged;
 const stage = $("stage");
-stage.addEventListener("dragover", (e) => { e.preventDefault(); $("drop").classList.add("drag"); });
-stage.addEventListener("dragleave", () => $("drop").classList.remove("drag"));
-stage.addEventListener("drop", (e) => { e.preventDefault(); $("drop").classList.remove("drag"); setImage(e.dataTransfer.files[0]); });
+stage.addEventListener("dragover", (e) => { e.preventDefault(); stage.classList.add("drag"); });
+stage.addEventListener("dragleave", () => stage.classList.remove("drag"));
+stage.addEventListener("drop", (e) => { e.preventDefault(); stage.classList.remove("drag"); setImage(e.dataTransfer.files[0]); });
 window.addEventListener("paste", (e) => { const f = [...e.clipboardData.files].find((f) => f.type.startsWith("image/")); if (f) setImage(f); });
-window.addEventListener("resize", () => render());
+document.fonts.addEventListener("loadingdone", () => { if (state.res) drawPhoto(); });  // the letters were measured in another font
+new ResizeObserver(() => { if (fitImage()) drawPhoto(); else if (state.res) selectionLabel(); }).observe(stage);
 loadModels();
 </script>
 </body>

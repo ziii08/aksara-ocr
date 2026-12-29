@@ -42,6 +42,7 @@
     const el = document.getElementById("loading");
     if (!el) return;
     el.classList.toggle("bad", !!(status && status.failed));
+    el.parentElement.classList.toggle("wait", !status || !!status.stage || !!status.failed);
     el.textContent = !status ? tr("loading") : status.failed ? tr("loadFailed", { error: status.failed })
       : status.stage ? tr("firstVisit", { stage: tr(status.stage), mb: window.DOWNLOAD_MB }) : tr("ready");
   }

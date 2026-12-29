@@ -24,12 +24,18 @@ DOWNLOAD_MB = 35  # runtime 22 MB compressed, models 11 MB
 HIDE = (".ctl:has(> :is(#modelSet, #compareSet, #mode, #prep)), #debugBtn, .saverow { display: none !important }")
 NOTE = f"""<div class="note"><span id="loading"></span>
   <a href="{REPO}" target="_blank" rel="noopener" data-t="about"></a></div>"""
+# over the camera on a phone, a line at the bottom on a laptop; beside a photo only while something is loading
 STYLE = """<style>
-  .note { display: flex; flex-wrap: wrap; gap: 4px 14px; padding: 6px 14px; font-size: 12px; color: var(--muted);
-    background: var(--panel); border-bottom: 1px solid var(--line); }
-  .note a { color: var(--accent); }
+  .note { position: absolute; left: 16px; right: 16px; top: 66px; z-index: 5; text-align: center; font-size: 13px; line-height: 1.45;
+    color: #fff; text-shadow: 0 1px 4px #000; pointer-events: none; }
+  .note a { color: var(--blue); pointer-events: auto; white-space: nowrap; }
   .note .bad { color: var(--bad); }
-  .app { grid-template-rows: auto auto 1fr; }
+  .has-image .note:not(.wait), .has-image .note a { display: none; }
+  @media (min-width: 900px) {
+    .note, .has-image .note:not(.wait) { position: static; order: 1; display: flex; flex-wrap: wrap; justify-content: space-between;
+      gap: 4px 20px; padding: 0 28px 14px; text-align: left; color: var(--muted); text-shadow: none; }
+    .has-image .note a { display: inline; }
+  }
   """ + HIDE + "\n</style>"
 
 
