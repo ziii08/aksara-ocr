@@ -6,6 +6,16 @@ versions follow [Semantic Versioning](https://semver.org/) for the code and the 
 
 ## [Unreleased]
 
+### Added
+- Lens shows the picture of the camera in the page where the browser allows it (https or localhost) and opens the
+  phone's camera app elsewhere. The picture stays in the page; only a photo that is taken is read.
+- "Correct" lists the lines one by one, each under its piece of the photo, with the letters the model is unsure of in
+  yellow. The cells of a line say which letters those are (`low`).
+
+### Changed
+- Lens has a new look on phones and laptops: a large camera view, the read lines lit up on the photo, buttons beside
+  the selected line, and the text in a sheet that can be pulled up (a panel beside the photo on a laptop).
+
 ## [2.11.0] - 2026-12-29
 
 The models are those of 2.9.0.
