@@ -470,7 +470,7 @@ async function loadModels() {
   }
   const saved = JSON.parse(localStorage.getItem("lens.prefs2") || "{}");
   for (const k of ["script", "modelSet", "compareSet", "mode", "prep", "dda", "onlyAksara"]) {
-    if (saved[k] === undefined) continue;
+    if (saved[k] === undefined || k === "modelSet" && saved.standard !== ms.options[0]?.value) continue;  // a new standard model replaces an old choice
     const el = $(k), before = el.value;
     el.value = saved[k];
     if (el.tagName === "SELECT" && el.selectedIndex < 0) el.value = before;  // option no longer offered (e.g. a removed model set)
@@ -478,7 +478,8 @@ async function loadModels() {
   scriptChips();
 }
 function savePrefs() {
-  localStorage.setItem("lens.prefs2", JSON.stringify(Object.fromEntries(["script", "modelSet", "compareSet", "mode", "prep", "dda", "onlyAksara"].map((k) => [k, $(k).value]))));
+  localStorage.setItem("lens.prefs2", JSON.stringify({ standard: $("modelSet").options[0]?.value,
+    ...Object.fromEntries(["script", "modelSet", "compareSet", "mode", "prep", "dda", "onlyAksara"].map((k) => [k, $(k).value])) }));
 }
 
 function setImage(file) {

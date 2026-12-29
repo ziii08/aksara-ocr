@@ -9,6 +9,10 @@ versions follow [Semantic Versioning](https://semver.org/) for the code and the 
 ### Changed
 - Lens also asks about the second of two equal punctuation marks (꧉꧉): it is more often one mark read twice.
 
+### Fixed
+- Lens on your own computer kept using the model that was current when a setting was last changed. It now goes over to
+  a new standard model.
+
 ## [3.0.0] - 2026-12-29
 
 ### Added
