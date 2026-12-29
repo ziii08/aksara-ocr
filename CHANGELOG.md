@@ -9,6 +9,7 @@ versions follow [Semantic Versioning](https://semver.org/) for the code and the 
 ### Added
 - Lens in English: the page follows the browser's language, `?lang=en` or `?lang=id` chooses one, and Indonesian
   stays the default. All texts are in one table at the top of `lens/index.html` (#29).
+- Two example images in Lens for visitors without a photo at hand ("No photo yet? Try an example").
 - An ID / EN button in Lens. It switches in place, so the photo and the corrected text stay, and is remembered.
 
 ## [2.10.0] - 2026-12-28

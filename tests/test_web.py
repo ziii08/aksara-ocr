@@ -58,6 +58,15 @@ def test_page_has_its_hooks():
         assert f'id="{el}"' in html and f"#{el}" in build.HIDE
 
 
+def test_examples_are_there():
+    sys.path.insert(0, str(ROOT / "web"))
+    import build
+    names = re.findall(r'data-example="(\w+)"', build.page())
+    assert set(names) == {"jawa", "sunda"}
+    for name in names:
+        assert (ROOT / "lens" / "examples" / f"{name}.jpg").stat().st_size < 150_000  # downloaded on a phone
+
+
 def test_every_text_is_in_the_table_in_both_languages():
     sys.path.insert(0, str(ROOT / "web"))
     import build
