@@ -1,7 +1,7 @@
-# Model card: Aksara OCR V2.9
+# Model card: Aksara OCR V3.0
 
-V2.9 brings a new Sundanese model that knows both printed shapes of ja (ᮏ). The Javanese model is the one of V2.5: later Javanese trainings (V2.6, V2.7) were
-not better (docs/EVALUATION.md).
+V3.0 brings new Javanese and Sundanese models that were also trained on small and blurred lines. The Javanese one is the
+first since V2.5 that reads real documents better (docs/EVALUATION.md).
 
 ## What the models do
 
@@ -16,18 +16,18 @@ finds the lines on a photo, screenshot or scan, cleans the page and decides betw
 | Output | 128 steps × 92 (91 labels + blank) | 128 steps × 70 (69 labels + blank) |
 | Labels | letters, murda, swara, sandhangan, pada, digits | letters, rarangken, digits, space, `. , - ? ! \| : " ( )` |
 | File | `aksara_jawa_ocr.tflite`, 4.8 MB (int8 weights) | `aksara_sunda_ocr.tflite`, 6.5 MB (float32) |
-| Training | V2.5: V2.4 weights + 15 epochs, Colab T4 | V2.9: V2.8 weights + 15 epochs (best: epoch 9), Kaggle T4 |
+| Training | V3.0: V2.5 weights + 15 epochs, Kaggle T4 | V3.0: V2.9 weights + 15 epochs, Kaggle T4 |
 
 ## Training data
 
 - Text: NusaX sentences (CC BY-SA 4.0) and running text from Javanese and Sundanese Wikisource
   (CC BY-SA), transliterated to aksara where the source is Latin. Wikisource works are split
   between training and validation by work.
-- Fonts: 27 Javanese fonts and 18 Sundanese ones (five of them converted from Latin key positions,
+- Fonts: 35 Javanese fonts and 18 Sundanese ones (some of both converted from Latin key positions,
   `tools/convert_legacy_fonts.py`) plus copies of ten of these with the other printed shape of ja
   (`tools/make_font_variants.py`), about 20% of them held out for validation (data/fonts/README.md). Only 10 are
   redistributable; the others were used locally.
-- Jawa scans: 19,030 lines from 34 public-domain books (Wikimedia Commons) with Wikisource
+- Jawa scans: 48,289 lines, a fifth of their labels corrected automatically (`tools/clean_labels.py`), from public-domain books (Wikimedia Commons) with Wikisource
   transcriptions; 4 more books for validation (data/jawa/real_lines/README.md).
 - Not used for training: NusaAksara, user photos.
 
@@ -37,22 +37,22 @@ NusaAksara (real documents; the pipeline as shipped, orthography-constrained dec
 
 | | chars correct | lines exact |
 |---|---:|---:|
-| Jawa, 809 lines | **91.01%** | **24.7%** |
-| Sunda, 823 lines | **96.28%** | **60.8%** |
+| Jawa, 809 lines | **92.70%** | **28.3%** |
+| Sunda, 823 lines | **96.54%** | **61.4%** |
 
 By kind of document (`eval/nusaaksara_groups.json`, judged by eye per document):
 
 | | lines | chars correct | lines exact | letters only (no punctuation) |
 |---|---:|---:|---:|---:|
-| Jawa, standard print | 243 | 95.38% | 34.2% | 95.69% |
-| Jawa, bold old print | 72 | 88.97% | 12.5% | 88.67% |
-| Jawa, handwritten | 470 | 88.75% | 20.4% | 89.67% |
+| Jawa, standard print | 243 | 95.80% | 32.5% | 96.15% |
+| Jawa, bold old print | 72 | 94.94% | 31.9% | 94.85% |
+| Jawa, handwritten | 470 | 90.38% | 24.5% | 91.23% |
 | Jawa, letter charts | 24 | 65.31% | 50.0% | 62.22% |
-| Sunda, print (all) | 823 | 96.28% | 60.8% | 97.74% |
+| Sunda, print (all) | 823 | 96.54% | 61.4% | 97.93% |
 
 More than half of the Javanese test lines are handwritten, which the models are not trained for.
 Development set (600 lines from 4 scanned Javanese books, not NusaAksara, `eval/dev_eval.py`):
-98.79% chars, 70.5% exact on the 570 lines whose label could be checked. The labels are the volunteers'
+99.03% chars, 74.4% exact on the 570 lines whose label could be checked. The labels are the volunteers'
 transcription corrected by a blind review against the scan (`tools/label_review.py`): an AI assistant judged
 656 places, the maintainer the 97 it could not decide. Neither is a Javanese philologist, and errors that the
 label and both models share are not found this way. 30 lines with an unreadable place are left out. On the
@@ -60,34 +60,36 @@ uncorrected labels V2.5 scores 95.65% / 36.2%, mostly because the transcription 
 the scan shows.
 
 History (same metric): July 2026 app model Jawa 55.9% / Sunda 83.1%, V2.1 75.3 / 89.8,
-V2.3 86.6 / 93.5 (with the pipeline of V2.5), V2.4 90.5 / 95.7, V2.5 91.1 / 95.9. In the NusaAksara paper, GPT-4o,
+V2.3 86.6 / 93.5 (with the pipeline of V2.5), V2.4 90.5 / 95.7, V2.5 91.1 / 95.9, V2.9 91.0 / 96.4. In the NusaAksara paper, GPT-4o,
 Gemini 1.5 Flash and PP-OCRv3 have a character error rate above 100% on both scripts.
 
 Synthetic stress test (sentences the models never saw, all fonts, clean/photo/edge/screen):
-Jawa (V2.5) 97.31% chars (67.1% exact), unseen fonts 87.7%, before the converted fonts were part of the test.
-Sunda V2.9, 306 images, with the converted fonts and the second shape of ja: 98.44% (76.8% exact), unseen fonts 98.96%.
+Jawa 97.23%, unseen fonts 90.93%; Sunda 99.43%.
+
+Small and blurred print (`eval/small_print.py`, lines 32 px high): out of focus Jawa 76.8% (unseen fonts 53.1%), Sunda
+95.7% (94.3%); badly out of focus Jawa 47.6%, Sunda 68.1%. Sharp print of 14 px: Jawa 80.9% (49.0%), Sunda 95.9% (95.5%).
 
 ## Known limits
 
 - **Jawa has no space or Latin punctuation class**: spaces in a Javanese text are not returned,
-  so "literal" exact is lower than "exact" (20.0% vs 24.7%).
+  so "literal" exact is lower than "exact" (24.5% vs 28.3%).
 - Old prints draw dha like ꦣ; NusaAksara transcribes it ꦝ and the model reads what it sees
   (~128 such errors; Lens has a "dha spelling" option that rewrites ꦣ→ꦝ).
 - Frequent Jawa confusions: cecak missing or added, ꦶ↔ꦼ, ꦢ↔ꦤ, ꦩ↔ꦥ. Sunda: ᮩ→ᮨ, small dots
   and quotes.
 - Printed text only; handwriting, manuscripts (lontar, pegon) and decorative lettering were not
   trained.
-- With `script="auto"`, 4 of 809 NusaAksara Javanese images are not read as Javanese (chars 91.01 -> 90.98%), and
-  11 of 823 Sundanese ones not entirely as Sundanese (96.28 -> 96.19%);
+- With `script="auto"`, 5 of 809 NusaAksara Javanese images are not entirely read as Javanese (chars 92.70 -> 92.66%), and
+  16 of 823 Sundanese ones not entirely as Sundanese (96.54 -> 96.41%); most are single letters, some of which look alike;
   set the script when you know it. Mixed pages are read per line.
-- Latin text next to aksara is dropped by a classifier: about 95% of Latin lines go, and 1-2% of real aksara lines in
+- Latin text next to aksara is dropped by a classifier: about 92% (Jawa) and 97% (Sunda) of Latin lines go, and 1-2% of real aksara lines in
   difficult renderings with them. Lens can show everything ("Teks lain").
 - Very long lines are cut; Sundanese word spaces at a cut are re-read but can still be lost.
 
 ## Intended use and risks
 
 Copying printed aksara text (books, signs, screens, teaching material) into editable Unicode.
-Always proofread: a 91% character rate still means about one error per eleven characters.
+Always proofread: a 93% character rate still means about one error per fourteen characters.
 Do not use the output as an authoritative transcription of historical or legal documents without
 review by someone who reads the script.
 

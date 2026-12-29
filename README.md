@@ -37,13 +37,13 @@ in the third the faint first letter (ꦱ) is missed.
 
 | NusaAksara (real documents) | characters correct | lines exactly right |
 |---|---:|---:|
-| Javanese, printed, 315 lines | **93.8%** | 29.2% |
-| Javanese, handwritten, 470 lines | 88.8% | 20.4% |
-| Sundanese, printed, 823 lines | **96.3%** | 60.8% |
+| Javanese, printed, 315 lines | **95.6%** | 32.4% |
+| Javanese, handwritten, 470 lines | 90.4% | 24.5% |
+| Sundanese, printed, 823 lines | **96.5%** | 61.4% |
 
 The models are trained for printed text; handwriting is read but not targeted yet. All 809 Javanese
-lines: 91.0% / 24.7%. Sundanese labels often leave out printed punctuation; the letters alone are
-97.7% correct. On 570 checked lines of other scanned Javanese books (development set): 98.8% / 70.5%.
+lines: 92.7% / 28.3%. Sundanese labels often leave out printed punctuation; the letters alone are
+97.9% correct. On 570 checked lines of other scanned Javanese books (development set): 99.0% / 74.4%.
 
 General-purpose models do far worse on these scripts: in the NusaAksara paper GPT-4o, Gemini 1.5
 Flash and PP-OCRv3 have character error rates above 100%.
@@ -55,13 +55,13 @@ pip install aksara-ocr   # numpy, opencv-python-headless, ai-edge-litert
 aksara-ocr photo.jpg             # prints the text; --script jawa|sunda, --json for boxes
 ```
 
-The first run downloads the V2.9 models (11 MB, checksums verified) to your user cache; `aksara-ocr --download`
+The first run downloads the V3.0 models (11 MB, checksums verified) to your user cache; `aksara-ocr --download`
 does only that. The web app, training and evaluation need the repository:
 
 ```bash
 git clone https://github.com/ziii08/aksara-ocr.git && cd aksara-ocr
 pip install -e .
-python tools/fetch_models.py     # models -> models/v2.9/
+python tools/fetch_models.py     # models -> models/v3.0/
 python lens/server.py            # Aksara Lens web app on http://127.0.0.1:8765
 ```
 

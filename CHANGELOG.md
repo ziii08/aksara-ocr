@@ -7,8 +7,11 @@ versions follow [Semantic Versioning](https://semver.org/) for the code and the 
 ## [Unreleased]
 
 ### Added
+- V3.0 models for both scripts, trained on small and blurred lines as well; `tools/fetch_models.py` now gets them.
+  NusaAksara: Javanese 91.0 / 24.7 -> 92.7 / 28.3 (bold old print 88.8 -> 94.9), Sundanese 96.4 / 62.0 -> 96.5 / 61.4.
+  Blurred print, 32 px: Javanese 70.6 -> 76.8%, Sundanese 92.2 -> 95.7%.
 - Training lines as small as 14 px and out of focus (`SMALL_RATIO`, `BLUR_RATIO`). Until now nearly all of them were
-  replaced by the undamaged line. No model has been trained with them yet.
+  replaced by the undamaged line.
 - `eval/small_print.py` measures how small and how blurred print may be.
 
 ### Changed
