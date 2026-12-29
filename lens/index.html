@@ -140,6 +140,12 @@
   mark { background: var(--warn); color: #1c1600; border-radius: 4px; }
   /* these fonts leave much room under a Sundanese letter: the yellow ends where the letter does */
   mark.su { background: linear-gradient(var(--warn), var(--warn)) 0 0 / 100% 76% no-repeat; }
+  /* one letter is asked for at a time: it is the yellow one, those to come and those chosen are underlined */
+  .t mark { cursor: pointer; }
+  .t mark:not(.now) { background: linear-gradient(var(--warn), var(--warn)) 0 100% / 100% 3px no-repeat; color: inherit; border-radius: 0; }
+  .t mark.su:not(.now) { background-position-y: 80%; }
+  .t mark.gone { display: inline-block; width: 12px; height: 1em; }  /* chosen: no letter here */
+  .t mark.done:not(.now) { background-size: 100% 1px; }
   .hint mark { padding: 1px 5px; }
   .fulltext { margin: 8px 0; font: 26px/1.72 var(--aksara); overflow-wrap: anywhere; user-select: text; -webkit-user-select: text; }
   .lines { display: none; flex-direction: column; gap: 8px; margin: 12px 0; }
@@ -280,7 +286,8 @@ const TEXTS = {
   "lineCount": { "id": "{n} baris", "en": "Lines: {n}" },
   "unsureMark": { "id": "{n} huruf", "en": "{n} unsure" },
   "unsureHint": { "id": "ragu. Ketuk huruf kuning, lalu pilih yang benar.", "en": "Tap a yellow letter and choose the right one." },
-  "choose": { "id": "Yang benar:", "en": "Which is right?" },
+  "choose": { "id": "Huruf kuning yang benar:", "en": "The yellow letter is:" },
+  "chooseOf": { "id": "Huruf kuning yang benar ({k} dari {n}):", "en": "The yellow letter is ({k} of {n}):" },
   "checkFirst": { "id": "Cek huruf kuning", "en": "Check the yellow letters" },
   "saveRight": { "id": "Sudah benar, simpan", "en": "All correct, save" },
   "sendRight": { "id": "Sudah benar, kirim", "en": "All correct, send" },
@@ -424,7 +431,7 @@ function tr(key, vars = {}) { return TEXTS[key][LANG].replace(/\{(\w+)\}/g, (_, 
 <div class="toast" id="toast" role="status"></div>
 <script>
 const $ = (id) => document.getElementById(id);
-const state = { dataUrl: null, natW: 0, natH: 0, crop: null, res: null, cropMode: false, sel: -1, req: 0, edits: {}, picks: {}, failed: null };
+const state = { dataUrl: null, natW: 0, natH: 0, crop: null, res: null, cropMode: false, sel: -1, req: 0, edits: {}, picks: {}, ask: {}, failed: null };
 const phone = matchMedia("(max-width: 899px)");
 function showTexts() {
   for (const el of document.querySelectorAll("[data-t]")) el.innerHTML = tr(el.dataset.t);
@@ -495,7 +502,7 @@ function setImage(file) {
   fr.readAsDataURL(file);
 }
 function clearReading() {
-  Object.assign(state, { crop: null, res: null, failed: null, sel: -1, edits: {}, picks: {} });
+  Object.assign(state, { crop: null, res: null, failed: null, sel: -1, edits: {}, picks: {}, ask: {} });
   document.body.classList.remove("has-result", "checking");
   $("sheet").classList.remove("sized"); $("sheet").style.height = "";
   setCropMode(false);
@@ -543,7 +550,7 @@ async function runOcr() {
     if (req !== state.req) return;
     if (!r.ok) throw new Error(j.text ? tr(j.text) : j.error || r.statusText);  // text: a key of TEXTS (web/worker.js)
     if ($("dda").value === "modern") modernDda(j);
-    Object.assign(state, { res: j, sel: -1, edits: {}, picks: {}, failed: null });
+    Object.assign(state, { res: j, sel: -1, edits: {}, picks: {}, ask: {}, failed: null });
     renderText(); drawPhoto(); showFirstLine();
   } catch (e) {
     if (req === state.req) { state.res = null; state.failed = String(e.message || e); renderText(); drawPhoto(); }
@@ -585,15 +592,26 @@ const lineText = (i) => i in state.edits ? state.edits[i] : cellsOf(i).length ? 
 const fullText = () => state.res ? state.res.lines.map((_, i) => lineText(i)).filter(Boolean).join("\n") : "";
 const isOpen = (i, k) => !(i in state.edits) && (cellsOf(i)[k].alts || []).length > 0 && picked(i, k) === undefined;
 const openLetters = () => state.res.lines.reduce((n, _, i) => n + cellsOf(i).filter((_, k) => isOpen(i, k)).length, 0);
-// a line with its unsure letters in yellow, until one is chosen or the user has typed in the line
-function marked(i) {
+const askable = (i) => i in state.edits ? [] : cellsOf(i).flatMap((c, k) => (c.alts || []).length ? [k] : []);
+// the one letter of a line that is asked for: the one tapped, or else the first that is still open
+const asked = (i) => askable(i).includes(state.ask[i]) ? state.ask[i] : askable(i).find((k) => isOpen(i, k));
+// a line with its unsure letters marked, until the user types in the line. one: only the letter asked for is yellow
+function marked(i, one) {
   if (i in state.edits || !cellsOf(i).length) return esc(lineText(i));
-  return cellsOf(i).map((c, k) => isOpen(i, k) ? `<mark${/[\u1B80-\u1BBF]/.test(c.t) ? ' class="su"' : ""}>${esc(c.t)}</mark>` : esc(picked(i, k) ?? c.t)).join("");
+  const now = asked(i);
+  return cellsOf(i).map((c, k) => {
+    const text = esc(picked(i, k) ?? c.t), open = isOpen(i, k);
+    if (!(open || one && askable(i).includes(k))) return text;
+    const names = [!text && "gone", /[\u1B80-\u1BBF]/.test(text) && "su", one && k === now && "now", !open && "done"].filter(Boolean);
+    return `<mark data-cell="${k}" class="${names.join(" ")}">${text}</mark>`;
+  }).join("");
 }
 function choices(i) {
-  if (i in state.edits) return "";
-  return cellsOf(i).map((c, k) => !(c.alts || []).length ? "" : `<div>${tr("choose")} ${[c.t, ...c.alts].map((t) =>
-    `<button data-cell="${k}" data-pick="${esc(t)}" class="${t.trim() ? "aksara" : ""}${picked(i, k) === t ? " on" : ""}">${esc(t.trim()) || tr("nothing")}</button>`).join("")}</div>`).join("");
+  const all = askable(i), k = asked(i);
+  if (k === undefined) return "";
+  const c = cellsOf(i)[k];
+  return `<div>${tr(all.length > 1 ? "chooseOf" : "choose", { k: all.indexOf(k) + 1, n: all.length })}</div><div>${[c.t, ...c.alts].map((t) =>
+    `<button data-cell="${k}" data-pick="${esc(t)}" class="${t.trim() ? "aksara" : ""}${picked(i, k) === t ? " on" : ""}">${esc(t.trim()) || tr("nothing")}</button>`).join("")}</div>`;
 }
 function hints() {
   const n = openLetters(), changed = fullText() !== state.res.text;
@@ -620,7 +638,7 @@ function renderText() {
   for (const { ln, i } of read) {
     h += `<div class="ln${i === state.sel ? " sel" : ""}" data-i="${i}">
       <canvas data-strip="${i}" height="46"></canvas>
-      <div class="t" contenteditable="true" spellcheck="false" role="textbox" aria-label="${tr("line", { n: i + 1 })}">${marked(i)}</div>
+      <div class="t" contenteditable="true" spellcheck="false" role="textbox" aria-label="${tr("line", { n: i + 1 })}">${marked(i, true)}</div>
       <div class="choices">${choices(i)}</div>
       <div class="m meta">${(ln.conf * 100).toFixed(0)}%</div>
       <div class="dbg">${ln.chunks.map((c) => c.input_png ? `<img src="${c.input_png}" title="${esc(c.text)}">` : "").join("")}</div>
@@ -638,17 +656,23 @@ function renderText() {
     out.querySelector(`.ln[data-i="${open}"] .choices`).scrollIntoView({ block: "center" });
   };
   // a tap on a line of the plain text opens it for correcting; a long press selects text as usual
-  $("fulltext").onclick = (e) => { const d = e.target.closest("[data-i]"); if (d && window.getSelection().isCollapsed) check(+d.dataset.i, !d.querySelector("mark")); };
+  $("fulltext").onclick = (e) => { const d = e.target.closest("[data-i]"); 
+    if (!d || !window.getSelection().isCollapsed) return;
+    const m = e.target.closest("mark"), i = +d.dataset.i;
+    if (m) ask(i, +m.dataset.cell);
+    check(i, !d.querySelector("mark"));
+  };
   out.querySelectorAll(".ln").forEach((el) => {
     const i = +el.dataset.i, t = el.querySelector(".t");
     el.onclick = () => select(i);
+    t.onmousedown = (e) => { if (e.target.closest("mark")) e.preventDefault(); };  // no keyboard for a tap on a marked letter
+    t.onclick = (e) => { const m = e.target.closest("mark"); if (m) ask(i, +m.dataset.cell); };
     t.oninput = () => { state.edits[i] = t.innerText.replace(/\s*\n\s*/g, " ").trim(); el.querySelector(".choices").innerHTML = ""; hints(); };
     el.querySelector(".choices").onclick = (e) => {
       const b = e.target.closest("[data-pick]");
       if (!b) return;
       state.picks[`${i}:${b.dataset.cell}`] = b.dataset.pick;
-      t.innerHTML = $("fulltext").querySelector(`[data-i="${i}"]`).innerHTML = marked(i);
-      el.querySelector(".choices").innerHTML = choices(i);
+      ask(i);  // on to the next one
       hints();
     };
     t.onkeydown = (e) => { if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); t.blur(); } };
@@ -656,6 +680,14 @@ function renderText() {
   });
   const seen = new IntersectionObserver((es) => es.forEach((e) => { if (e.isIntersecting) { seen.unobserve(e.target); drawStrip(e.target); } }), { root: out, rootMargin: "200px" });
   out.querySelectorAll("[data-strip]").forEach((c) => seen.observe(c));
+}
+// ask for letter k of line i, or for the first one that is still open
+function ask(i, k) {
+  state.ask[i] = k;
+  const el = $("result").querySelector(`.ln[data-i="${i}"]`);
+  el.querySelector(".t").innerHTML = marked(i, true);
+  el.querySelector(".choices").innerHTML = choices(i);
+  $("fulltext").querySelector(`[data-i="${i}"]`).innerHTML = marked(i);
 }
 // the line as it is on the photo, levelled, above its text
 function drawStrip(cv) {
