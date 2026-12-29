@@ -6,6 +6,10 @@ versions follow [Semantic Versioning](https://semver.org/) for the code and the 
 
 ## [Unreleased]
 
+## [2.11.0] - 2026-12-29
+
+The models are those of 2.9.0.
+
 ### Added
 - Lens in English: the page follows the browser's language, `?lang=en` or `?lang=id` chooses one, and Indonesian
   stays the default. All texts are in one table at the top of `lens/index.html` (#29).
@@ -18,12 +22,13 @@ versions follow [Semantic Versioning](https://semver.org/) for the code and the 
   again 13.5 -> 12 s.
 
 ### Fixed
-- Whole book pages: 81 -> 91% of the characters on 76 scanned pages of 38 books that were not looked at while
-  working on this. Single lines are read as before.
+- Whole book pages: 82 -> 93% of the characters on 76 scanned pages of 38 books that were not looked at while
+  working on this. Single lines are read as before. A full page takes about a third longer, as more of it is read.
   - A block of many lines got a margin of 15% of its own height, so that lines next to it were read twice.
   - One short line no longer keeps a block of tight lines from being cut, and what is left uncut is cut at the
     line distance of the page.
-  - Printed frames around the text and the dark fold of a book are removed before lines are looked for.
+  - Printed frames around the text, the dark fold of a book and pictures beside the text are removed before lines
+    are looked for.
   - Lines that bend towards the spine of a book are made straight; the highlighting in Lens follows the bend.
 - Lens on a phone no longer tells to drag an image or to press Ctrl+V.
 
@@ -200,7 +205,9 @@ The V2.5 model weights are published with this release under Apache-2.0.
 
 \* with the V2.4 page pipeline.
 
-[Unreleased]: https://github.com/ziii08/aksara-ocr/compare/v2.9.1...HEAD
+[Unreleased]: https://github.com/ziii08/aksara-ocr/compare/v2.11.0...HEAD
+[2.11.0]: https://github.com/ziii08/aksara-ocr/compare/v2.10.0...v2.11.0
+[2.10.0]: https://github.com/ziii08/aksara-ocr/compare/v2.9.1...v2.10.0
 [2.9.1]: https://github.com/ziii08/aksara-ocr/compare/v2.9.0...v2.9.1
 [2.9.0]: https://github.com/ziii08/aksara-ocr/compare/v2.8.0...v2.9.0
 [2.8.0]: https://github.com/ziii08/aksara-ocr/compare/v2.5.0...v2.8.0
