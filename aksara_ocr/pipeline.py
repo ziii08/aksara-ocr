@@ -204,10 +204,14 @@ def split_at_gaps(gray: np.ndarray, spans: list[tuple[int, int]]) -> list[tuple[
         if len(merged) == 1:
             out.append((a, b))
             continue
-        for x, y in merged:
-            pad = max(4, int(0.15 * (y - x)))
-            out.append((max(a, a + x - pad), min(b, a + y + pad)))
+        ends = [0, *(y for _, y in merged[:-1])], [*(x for x, _ in merged[1:]), b - a]
+        for (x, y), before, after in zip(merged, *ends):
+            pad = max(4, int(0.15 * (y - x)))  # a band may hold many lines: never reach into the next one
+            out.append((a + max(before, x - pad), a + min(after, y + pad)))
     return out
+
+
+CLEAR_REPEAT = 0.5  # how alike the rows of a block are one line further down, when its lines are beyond doubt
 
 
 def split_stacked_lines(gray: np.ndarray, spans: list[tuple[int, int]], ac_min: float = 0.3) -> list[tuple[int, int]]:
@@ -219,56 +223,80 @@ def split_stacked_lines(gray: np.ndarray, spans: list[tuple[int, int]], ac_min: 
     so a short last line counts as a line, while a band of marks next to a line does not.
     Synthetic tight paragraphs (eval/seg_bench.py, 120 pages): Jawa 95 -> 110, Sunda 74 -> 100."""
     mask = segmentation_mask(gray)
-    out = []
+    out, known = [], []  # known: (pitch, letter height) of every line cut out of a block
     for a, b in spans:
-        h = b - a
-        m = mask[a:b]
-        row = m.sum(axis=1).astype(np.float32)
-        body = body_height(m)
-        if h < 24 or row.sum() == 0 or body < 3 or h < 1.8 * body:
-            out.append((a, b))
-            continue
-        d = row - row.mean()
-        ac = np.correlate(d, d, "full")[h - 1:]
-        lo, hi = max(2, int(1.15 * body)), int(0.8 * h)
-        peaks = [k for k in range(lo, hi) if ac[k] >= ac[k - 1] and ac[k] > ac[k + 1] and ac[k] > ac_min * ac[0]]
-        if not peaks:
-            out.append((a, b))
-            continue
-        top = max(ac[k] for k in peaks)
-        pitch = min(k for k in peaks if ac[k] >= 0.75 * top)  # the first strong repeat, not a multiple of it
-        sm = cv2.GaussianBlur(row.reshape(-1, 1), (1, 0), max(1.0, 0.12 * pitch)).ravel()
-        win = max(3, int(0.6 * pitch)) * 2 + 1
-        local = cv2.dilate(sm.reshape(-1, 1), np.ones((win, 1), np.uint8)).ravel()
-        cand = [y for y in range(1, h - 1) if sm[y] >= sm[y - 1] and sm[y] > sm[y + 1]
-                and sm[y] >= 0.999 * local[y] and sm[y] > 0.12 * sm.max()]
-        keep: list[int] = []
-        for y in sorted(cand, key=lambda y: -sm[y]):
-            if all(abs(y - k) >= 0.6 * pitch for k in keep):
+        parts, body = [(a, b)], body_height(mask[a:b])
+        h, row = b - a, mask[a:b].sum(axis=1).astype(np.float32)
+        if h >= 24 and row.sum() > 0 and body >= 3 and h >= 1.8 * body:
+            d = row - row.mean()
+            ac = np.correlate(d, d, "full")[h - 1:]
+            lo, hi = max(2, int(1.15 * body)), int(0.8 * h)
+            peaks = [k for k in range(lo, hi) if ac[k] >= ac[k - 1] and ac[k] > ac[k + 1] and ac[k] > ac_min * ac[0]]
+            if peaks:
+                top = max(ac[k] for k in peaks)
+                pitch = min(k for k in peaks if ac[k] >= 0.75 * top)  # the first strong repeat, not a multiple of it
+                clear = top >= CLEAR_REPEAT * ac[0] and h >= 5 * pitch
+                parts = _cut_at_pitch(mask, a, b, pitch, clear)
+                if len(parts) > 1:
+                    known += [(pitch, body)] * len(parts)
+        out += parts
+    if len(known) < 4:  # most lines stood alone already
+        known = [(q[0] - p[0], body_height(mask[p[0]:p[1]])) for p, q in zip(out, out[1:])]
+        apart = np.array([k for k, _ in known])
+        if len(known) < 4 or (np.abs(apart - np.median(apart)) < 0.2 * np.median(apart)).mean() < 0.6:
+            return out
+    # two lines are too few to see them repeat, but the rest of the page tells how far apart lines are
+    pitch, body = (float(v) for v in np.median(known, axis=0))
+    spans, out = out, []
+    for a, b in spans:
+        tall = b - a >= 1.6 * pitch and 0 < body_height(mask[a:b]) <= 1.4 * body  # and no line of larger letters
+        out += _cut_at_pitch(mask, a, b, int(pitch), True) if tall else [(a, b)]
+    return out
+
+
+def _cut_at_pitch(mask: np.ndarray, a: int, b: int, pitch: int, sure: bool) -> list[tuple[int, int]]:
+    """Cut the rows a..b into lines about one pitch apart, or leave them as they are if that does not look
+    like lines. sure: the pitch is beyond doubt, so a line may also be very short."""
+    m, h = mask[a:b], b - a
+    row = m.sum(axis=1).astype(np.float32)
+    sm = cv2.GaussianBlur(row.reshape(-1, 1), (1, 0), max(1.0, 0.12 * pitch)).ravel()
+    win = max(3, int(0.6 * pitch)) * 2 + 1
+    local = cv2.dilate(sm.reshape(-1, 1), np.ones((win, 1), np.uint8)).ravel()
+    least_ink, least_core = (0.01, 0.04) if sure else (0.06, 0.15)
+    cand = [y for y in range(1, h - 1) if sm[y] >= sm[y - 1] and sm[y] > sm[y + 1]
+            and sm[y] >= 0.999 * local[y] and sm[y] > min(0.12, least_core) * sm.max()]
+    keep: list[int] = []
+    for y in sorted(cand, key=lambda y: -sm[y]):
+        if all(abs(y - k) >= 0.6 * pitch for k in keep):
+            keep.append(y)
+    keep.sort()
+    if sure:  # a short or small line between two full ones hardly stands out
+        for p, q in [(p, q) for p, q in zip(keep, keep[1:]) if q - p > 1.6 * pitch]:
+            u, v = p + int(0.6 * pitch), q - int(0.6 * pitch)
+            y = u + int(np.argmax(sm[u:v + 1]))
+            if u < y < v or sm[y] > 1.15 * max(sm[p:y].min(), sm[y:q].min()):
                 keep.append(y)
         keep.sort()
-        if len(keep) < 2:
-            out.append((a, b))
-            continue
-        cuts = [p + int(np.argmin(sm[p:q])) for p, q in zip(keep, keep[1:])]
-        edges = [0] + cuts + [h]
-        parts = [(a + x, a + y) for x, y in zip(edges, edges[1:])]
-        mass = [float(row[x - a:y - a].sum()) for x, y in parts]
-        core = [float(sm[x - a:y - a].max()) for x, y in parts]
-        valley = [float(sm[c]) for c in cuts]
-        # lines of a paragraph are much wider than their pitch; one big letter (an alphabet
-        # chart) has repeating bars, but no wide line
-        cols = np.where(m.any(axis=0))[0]
-        wide = cols.size > 0 and (cols[-1] - cols[0] + 1) >= 2.5 * pitch
-        spacing = np.diff(keep)
-        # lines repeat at an even pitch, each has a dense band, and the valleys between are real
-        if min(mass) < 0.06 * max(mass) or min(core) < 0.15 * max(core) or not wide \
-                or spacing.max() > 1.6 * np.median(spacing) or spacing.min() < 0.6 * np.median(spacing) \
-                or max(v / min(core[i], core[i + 1]) for i, v in enumerate(valley)) > 0.85:
-            out.append((a, b))
-            continue
-        out += parts
-    return out
+    if len(keep) < 2:
+        return [(a, b)]
+    cuts = [p + int(np.argmin(sm[p:q])) for p, q in zip(keep, keep[1:])]
+    edges = [0] + cuts + [h]
+    parts = [(a + x, a + y) for x, y in zip(edges, edges[1:])]
+    mass = [float(row[x - a:y - a].sum()) for x, y in parts]
+    core = [float(sm[x - a:y - a].max()) for x, y in parts]
+    valley = [float(sm[c]) for c in cuts]
+    # lines of a paragraph are much wider than their pitch; one big letter (an alphabet
+    # chart) has repeating bars, but no wide line
+    cols = np.where(m.any(axis=0))[0]
+    wide = cols.size > 0 and (cols[-1] - cols[0] + 1) >= 2.5 * pitch
+    spacing = np.diff(keep)
+    middle = pitch if sure else np.median(spacing)
+    # lines repeat at an even pitch, each has a dense band, and the valleys between are real
+    if min(mass) < least_ink * max(mass) or min(core) < least_core * max(core) or not wide \
+            or spacing.max() > (2.3 if sure else 1.6) * middle or spacing.min() < 0.6 * middle \
+            or max(v / min(core[i], core[i + 1]) for i, v in enumerate(valley)) > 0.85:
+        return [(a, b)]
+    return parts
 
 
 def close_stroke_breaks(mask: np.ndarray) -> np.ndarray:
