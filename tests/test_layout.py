@@ -48,7 +48,7 @@ def test_a_ring_without_text_is_a_letter():
     img = np.full((400, 400), 240, np.uint8)
     cv2.circle(img, (200, 200), 150, 20, 14)  # a zero
     assert np.array_equal(pipeline.clear_rules(img), img)
-    assert layout.frame(page() < 128) is None
+    assert layout.frame((page() < 128).astype(np.uint8)) is None
 
 
 def test_an_upright_rule_is_removed():
@@ -56,7 +56,7 @@ def test_an_upright_rule_is_removed():
     img[:, 820:840] = 10  # the fold of a book, with a strip of paper beside it
     assert (pipeline.clear_rules(img)[:, 815:845] > 200).all()
     assert len(spans(img)) == 16
-    assert layout.upright_rules(page() < 128, 33) is None
+    assert layout.upright_rules((page() < 128).astype(np.uint8), 33) is None
 
 
 def test_bent_lines_are_made_straight():
@@ -81,5 +81,30 @@ def test_dust_does_not_count_as_letters():
     img = page()
     rng = np.random.default_rng(1)
     img[rng.integers(0, 1200, 1500), rng.integers(0, 900, 1500)] = 20
-    assert 25 <= layout.letter_height(img < 128) <= 40
+    assert 25 <= pipeline._letter_height(img) <= 40
     assert pipeline.body_height(img < 128) >= 25
+
+
+def test_a_picture_beside_the_text_is_removed_as_a_whole():
+    img = page()
+    img[300:900, 100:420] = 240
+    want = img.copy()
+    for k in range(5):  # a figure of upright strokes and what hangs on them
+        cv2.line(img, (140 + 50 * k, 380), (140 + 50 * k, 800), 20, 14)
+    cv2.line(img, (120, 420), (380, 360), 20, 6)
+    cv2.line(img, (120, 700), (380, 760), 20, 6)
+    out = pipeline.clear_rules(img)
+    assert (out[320:880, 110:400] > 200).all()
+    assert np.array_equal(out[:, 430:] < 128, want[:, 430:] < 128)
+    assert len(spans(img)) == 16
+
+
+def test_a_letter_close_to_the_frame_stays():
+    img = cv2.resize(page(), None, fx=2, fy=2, interpolation=cv2.INTER_NEAREST)
+    body = pipeline._letter_height(img)
+    cv2.rectangle(img, (120, 60), (1800, 2300), 20, 4)
+    x, y = 128, 1000  # a pixel or two from the line: one shape with it in the small copy
+    cv2.rectangle(img, (x, y), (x + 40, y + 56), 20, 8)
+    out = pipeline.clear_rules(img)
+    assert body > 20 and (out[100:900, 118:123] > 200).all()
+    assert (out[y:y + 56, x:x + 40] < 128).sum() > 0.8 * (img[y:y + 56, x:x + 40] < 128).sum()

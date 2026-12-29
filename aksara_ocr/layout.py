@@ -1,16 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
-"""What keeps the lines of a page from being told apart: a printed frame, an upright rule, bent paper.
+"""What keeps the lines of a page from being told apart: a frame, an upright rule, a picture, bent paper.
 
-Lines are found by the empty rows between them. A frame or a rule puts ink into every row, and on a page
-that bends towards the spine of its book the lines rise into each other's rows. All functions here take
-the ink of a page (True or 1 = ink)."""
+Lines are found by the empty rows between them. A frame, a rule or a picture puts ink into every row, and on a page
+that bends towards the spine of its book the lines rise into each other's rows. All of this is measured on
+a small copy of the page's ink (see smaller): at full size it would take longer than the reading."""
 from __future__ import annotations
 
 import cv2
 import numpy as np
 
 FRAME_SHARE, FRAME_DEPTH, FRAME_ROUND, FRAME_LETTERS = 0.3, 0.06, 0.8, 5  # see frame()
+SMALL = 800  # pixels
 RULE = 6.0  # letter heights: ink this tall is no letter
+PICTURE_WIDE, PICTURE_RULES = 0.5, 0.05  # see upright_rules()
 STRIPS, BANDS = 14, 7  # see bend()
 BEND_GAIN, BEND_LEAST, BEND_AGREED = 1.15, 0.35, 0.85  # sharper rows, letter heights, share of the strips
 
@@ -19,15 +21,17 @@ def _box(k: int) -> np.ndarray:
     return np.ones((k, k), np.uint8)
 
 
-def frame(ink: np.ndarray) -> np.ndarray | None:
-    """Where a printed frame lies: a line, or a row of small motifs, that runs around text. It is one shape
-    that lies along the outside of its own outline nearly all the way round, with several letters inside.
-    Motifs are joined first by thickening the ink step by step; the frame is there before the text joins it."""
-    h, w = ink.shape
-    f = min(1.0, 800 / max(h, w))
-    small = ink.astype(np.uint8)
-    if f < 1:
-        small = (cv2.resize(ink.astype(np.float32), None, fx=f, fy=f, interpolation=cv2.INTER_AREA) > 0.25).astype(np.uint8)
+def smaller(ink: np.ndarray) -> tuple[np.ndarray, float]:
+    """How much of each pixel of a copy of at most 800 pixels is ink, 0..1, and the scale of the copy."""
+    f = min(1.0, SMALL / max(ink.shape))
+    return cv2.resize(ink.astype(np.float32), None, fx=f, fy=f, interpolation=cv2.INTER_AREA), f
+
+
+def frame(small: np.ndarray) -> tuple[np.ndarray, bool] | None:
+    """Where a printed frame lies, and whether it is made of motifs: a line, or a row of small motifs, that runs
+    around text. It is one shape that lies along the outside of its own outline nearly all the way round, with
+    several letters inside. Motifs are joined first by thickening the ink step by step; the frame is there before
+    the text joins it. small: ink, 0 or 1."""
     sh, sw = small.shape
     for grow in (1, 3, 5, 7, 9):
         thick = cv2.dilate(small, _box(grow)) if grow > 1 else small
@@ -52,27 +56,48 @@ def frame(ink: np.ndarray) -> np.ndarray | None:
                 continue
             ring = np.zeros_like(small)  # a letter may touch the frame: only what is near the outside
             ring[y:y + bh, x:x + bw] = (on & (depth <= limit))[1:-1, 1:-1]
-            return cv2.resize(cv2.dilate(ring, _box(3)), (w, h), interpolation=cv2.INTER_NEAREST).astype(bool)
+            return cv2.dilate(ring, _box(3)).astype(bool), grow > 1
     return None
 
 
-def upright_rules(ink: np.ndarray, body: float) -> np.ndarray | None:
+def letters_in(ink: np.ndarray, where: np.ndarray, body: float) -> np.ndarray:
+    """The letters among the ink there. In the small copy a letter close to a line has grown together with it;
+    at full size it is a shape of its own, as high as a letter, which no piece of a line is."""
+    _, labels, st, _ = cv2.connectedComponentsWithStats(ink.astype(np.uint8), connectivity=8)
+    w, h = st[:, cv2.CC_STAT_WIDTH], st[:, cv2.CC_STAT_HEIGHT]
+    letter = (h >= 0.5 * body) & (h <= 3 * body) & (w >= 0.3 * body) & (w <= 4 * body)
+    letter[0] = False
+    return letter[labels] & where
+
+
+def upright_rules(small: np.ndarray, body: float) -> np.ndarray | None:
     """Where ink runs down the page for several letter heights without a break, such as the dark fold beside a
-    page or the line between columns. body = letter height."""
+    page or the line between columns. A shape that has such ink over most of its width is a picture, and all of
+    it is taken; text that only touches a rule stays. small: ink, 0 or 1; body = letter height."""
     tall = int(RULE * body)
-    if body < 5 or ink.shape[0] < 1.3 * tall:
+    if tall < 15 or small.shape[0] < 1.3 * tall:
         return None
-    side = np.ones((1, 5), np.uint8)  # it may lean a little
-    m = cv2.dilate(ink.astype(np.uint8), side)
+    m = cv2.dilate(small, np.ones((1, 3), np.uint8))  # it may lean a little
     m = cv2.dilate(cv2.erode(m, np.ones((tall, 1), np.uint8)), np.ones((tall, 1), np.uint8))
-    return cv2.dilate(m, side).astype(bool) if m.any() else None
+    if not m.any():
+        return None
+    rules = cv2.dilate(m, np.ones((1, 3), np.uint8)).astype(bool)
+    _, labels, st, _ = cv2.connectedComponentsWithStats(small, connectivity=8)
+    on = labels * rules
+    for i in np.unique(on[on > 0]):
+        x, y, bw, bh, area = st[i]
+        part = on[y:y + bh, x:x + bw] == i
+        across = np.flatnonzero(part.any(axis=0))
+        if bw > 2 * body and across[-1] - across[0] + 1 >= PICTURE_WIDE * bw and part.sum() >= PICTURE_RULES * area:
+            rules[y:y + bh, x:x + bw] |= cv2.dilate((labels[y:y + bh, x:x + bw] == i).astype(np.uint8), _box(3)) > 0
+    return rules
 
 
-def letter_height(ink: np.ndarray) -> float:
+def letter_height(parts: np.ndarray, h: int) -> float:
     """Height of the shape that holds the middle pixel of the ink, by height: dust has little ink, however
-    much of it there is."""
-    st = cv2.connectedComponentsWithStats(ink.astype(np.uint8), connectivity=8)[2][1:]
-    st = st[st[:, cv2.CC_STAT_HEIGHT] < ink.shape[0] / 6]  # frames, rules, pictures
+    much of it there is. parts: OpenCV's stats of the connected pieces of ink, h: height of the page."""
+    st = parts[1:]
+    st = st[st[:, cv2.CC_STAT_HEIGHT] < h / 6]  # frames, rules, pictures
     if not len(st):
         return 0.0
     st = st[np.argsort(st[:, cv2.CC_STAT_HEIGHT])]
@@ -96,15 +121,13 @@ def _terms(x: np.ndarray, y: np.ndarray) -> np.ndarray:
     return np.stack([x, x * x, x ** 3, x * y, x * x * y, x ** 3 * y, x * y * y], axis=-1)
 
 
-def bend(ink: np.ndarray) -> np.ndarray | None:
+def bend(small: np.ndarray, body: float) -> np.ndarray | None:
     """How far down each pixel's row lies compared with the middle of the page, for a page whose lines are
-    not straight; None if they are. The page is cut into upright strips; the rows of neighbouring strips are
-    compared band by band, and one smooth surface is laid through the differences."""
-    h, w = ink.shape
-    f = min(1.0, 800 / max(h, w))
-    small = cv2.resize(ink.astype(np.float32), None, fx=f, fy=f, interpolation=cv2.INTER_AREA)
+    not straight; None if they are. The page is cut into upright strips; the rows of neighbouring strips
+    are compared band by band, and one smooth surface is laid through the differences.
+    small: ink, 0..1; body = letter height."""
     sh, sw = small.shape
-    least = BEND_LEAST * f * letter_height(ink)
+    least = BEND_LEAST * body
     edges = np.linspace(0, sw, STRIPS + 1).astype(int)
     middle, bands = (edges[1:] + edges[:-1]) / sw - 1, (np.arange(BANDS) + 1) / (BANDS + 1) * 2 - 1
     inked = np.stack([small[int(j * sh / BANDS):int((j + 1) * sh / BANDS), a:b].sum() for j in range(BANDS)
@@ -126,7 +149,7 @@ def bend(ink: np.ndarray) -> np.ndarray | None:
     if agreed < BEND_AGREED or np.ptp(np.percentile(down[ys, xs], [2, 98])) < least \
             or _sharpness(level) < BEND_GAIN * _sharpness(small):
         return None
-    return cv2.resize(down / f, (w, h), interpolation=cv2.INTER_LINEAR)
+    return down
 
 
 def _bend_step(level: np.ndarray, edges: np.ndarray, middle: np.ndarray) -> tuple[np.ndarray, float] | None:
