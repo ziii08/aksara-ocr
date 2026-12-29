@@ -27,7 +27,9 @@ in the wrong place and the labels stop matching the images. Where the lines come
 | Scanned lines (Jawa) | + 2 copies of each (`REAL_REPEAT`), fewer for books over `REAL_BOOK_CAP` lines | `data/jawa/real_lines/` |
 
 80% of the rendered lines are drawn on a page and cut out and cleaned the way the OCR pipeline
-does it (`REALISTIC_RATIO`, `training/realistic.py`); the rest go straight onto the canvas. On top
+does it (`REALISTIC_RATIO`, `training/realistic.py`); the rest go straight onto the canvas. A quarter of
+those pages are photographed from far away, with lines of 14 to 30 px (`SMALL_RATIO`), and 30% are out of
+focus (`BLUR_RATIO`); where the letters can no longer be told apart, the undamaged line is used. On top
 come phone-camera degradations, old-print halftone, glyph thickening/thinning, neighbouring-line
 clutter, letters missing from NusaX (`SPELLING_VARIATION_RATIO`) and a few letters swapped for their
 usual misreading (`MINIMAL_PAIR_RATIO`). `RESTYLE_RATIO` (off) redraws lines as if from another
