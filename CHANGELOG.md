@@ -6,6 +6,10 @@ versions follow [Semantic Versioning](https://semver.org/) for the code and the 
 
 ## [Unreleased]
 
+## [2.12.0] - 2026-12-29
+
+The models are those of 2.9.0.
+
 ### Added
 - Lens shows the picture of the camera in the page where the browser allows it (https or localhost) and opens the
   phone's camera app elsewhere. The picture stays in the page; only a photo that is taken is read.
@@ -218,7 +222,8 @@ The V2.5 model weights are published with this release under Apache-2.0.
 
 \* with the V2.4 page pipeline.
 
-[Unreleased]: https://github.com/ziii08/aksara-ocr/compare/v2.11.0...HEAD
+[Unreleased]: https://github.com/ziii08/aksara-ocr/compare/v2.12.0...HEAD
+[2.12.0]: https://github.com/ziii08/aksara-ocr/compare/v2.11.0...v2.12.0
 [2.11.0]: https://github.com/ziii08/aksara-ocr/compare/v2.10.0...v2.11.0
 [2.10.0]: https://github.com/ziii08/aksara-ocr/compare/v2.9.1...v2.10.0
 [2.9.1]: https://github.com/ziii08/aksara-ocr/compare/v2.9.0...v2.9.1
