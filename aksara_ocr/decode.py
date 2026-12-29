@@ -10,7 +10,6 @@ the model itself finds likely. Valid greedy readings are never touched.
 from __future__ import annotations
 
 import math
-from collections import defaultdict
 from collections.abc import Callable
 
 import numpy as np
@@ -61,44 +60,53 @@ def align(probs: np.ndarray, blank: int, labels: tuple[int, ...]) -> list[int]:
     return [best[i] for i in range(1, n, 2)]
 
 
+class _Prefix:
+    """The beginning of a labelling. Each is made and judged once, however many steps it stays in the beam."""
+    __slots__ = ("labels", "last", "longer")
+
+    def __init__(self, labels: tuple[int, ...], last: int | None):
+        self.labels, self.last = labels, last
+        self.longer: dict[int, _Prefix | None] = {}
+
+    def then(self, k: int, accept: Callable[[tuple[int, ...]], bool]) -> _Prefix | None:
+        """This prefix and one more label; None when that is not accepted."""
+        if k not in self.longer:
+            labels = self.labels + (k,)
+            self.longer[k] = _Prefix(labels, k) if accept(labels) else None
+        return self.longer[k]
+
+
 def constrained_beam(probs: np.ndarray, blank: int, accept: Callable[[tuple[int, ...]], bool],
                      beam: int = 12, topk: int = 6, min_prob: float = 1e-4) -> list[tuple[int, int]] | None:
     """Most probable labelling whose every prefix passes `accept` (CTC prefix beam search).
 
     accept(prefix) must be monotone: once a prefix is rejected, no continuation of it is valid.
     Returns (label index, step where it is clearest) or None when no valid labelling survived."""
-    T, _ = probs.shape
-    logp = np.log(np.maximum(probs, 1e-12))
+    logp = np.log(np.maximum(probs, 1e-12)).tolist()
+    likely = np.argsort(probs, axis=1)[:, ::-1][:, :topk].tolist()
+    root = _Prefix((), None)
     # prefix -> (log p ending in blank, log p ending in its last label)
-    beams: dict[tuple[int, ...], list[float]] = {(): [0.0, NEG]}
-    ok_cache: dict[tuple[int, ...], bool] = {(): True}
-
-    def ok(prefix):
-        if prefix not in ok_cache:
-            ok_cache[prefix] = accept(prefix)
-        return ok_cache[prefix]
-
-    for t in range(T):
-        row = probs[t]
-        cand = [int(k) for k in np.argsort(row)[::-1][:topk] if k != blank and row[k] >= min_prob]
-        nxt: dict[tuple[int, ...], list[float]] = defaultdict(lambda: [NEG, NEG])
+    beams: dict[_Prefix, list[float]] = {root: [0.0, NEG]}
+    for t, row in enumerate(logp):
+        cand = [(k, row[k]) for k in likely[t] if k != blank and probs[t, k] >= min_prob]
+        nxt: dict[_Prefix, list[float]] = {}
         for prefix, (pb, pnb) in beams.items():
             total = _lse(pb, pnb)
             # stay: blank, or repeat the last label without a blank in between
-            e = nxt[prefix]
-            e[0] = _lse(e[0], total + logp[t, blank])
-            if prefix:
-                e[1] = _lse(e[1], pnb + logp[t, prefix[-1]])
-            for k in cand:
-                new = prefix + (k,)
-                if not ok(new):
+            e = nxt.setdefault(prefix, [NEG, NEG])
+            e[0] = _lse(e[0], total + row[blank])
+            if prefix is not root:
+                e[1] = _lse(e[1], pnb + row[prefix.last])
+            for k, p in cand:
+                new = prefix.then(k, accept)
+                if new is None:
                     continue
+                e = nxt.setdefault(new, [NEG, NEG])
                 # the same label again only counts as new after a blank
-                p = pb + logp[t, k] if prefix and k == prefix[-1] else total + logp[t, k]
-                e2 = nxt[new]
-                e2[1] = _lse(e2[1], p)
+                e[1] = _lse(e[1], (pb if k == prefix.last else total) + p)
         beams = dict(sorted(nxt.items(), key=lambda kv: -_lse(*kv[1]))[:beam])
     best = max(beams.items(), key=lambda kv: _lse(*kv[1]), default=None)
     if best is None:
         return None
-    return list(zip(best[0], align(probs, blank, best[0])))
+    labels = best[0].labels
+    return list(zip(labels, align(probs, blank, labels)))

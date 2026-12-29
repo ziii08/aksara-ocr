@@ -3,6 +3,8 @@ segmentation, kept as the "app" baseline mode of the evaluator."""
 from __future__ import annotations
 
 import json
+from collections.abc import Sequence
+from functools import cached_property
 from pathlib import Path
 
 import cv2
@@ -169,7 +171,11 @@ class OCR:
             text = text.rstrip(orthography.J_TALING + orthography.J_DIRGA_MURE)
         return orthography.is_valid(self.script, text)
 
-    def can_follow(self, labels: list[str]) -> bool:
+    @cached_property
+    def _ends(self) -> dict[tuple[str, ...], bool]:
+        return {}  # the ends of lines that can_follow has judged: there are few, and each comes up very often
+
+    def can_follow(self, labels: Sequence[str]) -> bool:
         """writable(labels, prefix=True) for labels of which all but the last are known to be writable: only
         the end of the line is looked at, from a letter on that nothing before it can change."""
         if self.script == "jawa":
@@ -187,7 +193,12 @@ class OCR:
         else:
             bases = orthography.BASES[self.script]
             start = next((k for k in range(len(labels) - 1, -1, -1) if self.label_to_char.get(labels[k], "") in bases), 0)
-        return self.writable(labels[start or 0:], prefix=True)
+        end = tuple(labels[start or 0:])
+        if end not in self._ends:
+            if len(self._ends) > 50_000:
+                self._ends.clear()
+            self._ends[end] = self.writable(end, prefix=True)
+        return self._ends[end]
 
     def to_unicode(self, labels: list[str]) -> str:
         if self.script == "jawa":
