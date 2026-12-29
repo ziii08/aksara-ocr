@@ -82,8 +82,7 @@
     display: flex; align-items: center; justify-content: space-between; }
   .bar .side { width: 52px; height: 52px; border-radius: 50%; background: var(--sheet); display: grid; place-items: center; font-size: 12px; font-weight: 500; }
   .shutter { width: 76px; height: 76px; border: 4px solid #fff; border-radius: 50%; padding: 4px; }
-  .shutter span { display: grid; place-items: center; width: 100%; height: 100%; border-radius: 50%; background: #fff; color: #111;
-    font: 26px/1 var(--aksara); padding-top: 9px; transition: transform .12s; }
+  .shutter span { display: block; width: 100%; height: 100%; border-radius: 50%; background: #fff; transition: transform .12s; }
   .shutter:active span { transform: scale(.9); }
 
   .view { position: absolute; inset: 0; overflow: auto; display: none; overscroll-behavior: contain; }
@@ -400,7 +399,7 @@ function tr(key, vars = {}) { return TEXTS[key][LANG].replace(/\{(\w+)\}/g, (_, 
   </main>
   <nav class="bar" id="bar">
     <button class="side" id="barFile" data-t-title="gallery"><svg aria-hidden="true"><use href="#i-image"/></svg></button>
-    <button class="shutter" id="shutter" data-t-title="takePhoto"><span aria-hidden="true">ᮃ</span></button>
+    <button class="shutter" id="shutter" data-t-title="takePhoto"><span></span></button>
     <button class="side" id="barExample" data-t="example"></button>
   </nav>
 </div>
@@ -413,7 +412,7 @@ function showTexts() {
   for (const el of document.querySelectorAll("[data-t]")) el.innerHTML = tr(el.dataset.t);
   for (const el of document.querySelectorAll("[data-t-title]")) {
     el.title = tr(el.dataset.tTitle);
-    if (!el.textContent.trim() || el.id === "shutter") el.setAttribute("aria-label", el.title);
+    if (!el.textContent.trim()) el.setAttribute("aria-label", el.title);
   }
 }
 showTexts();
