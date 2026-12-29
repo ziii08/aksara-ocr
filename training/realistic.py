@@ -17,8 +17,16 @@ import cv2
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
+from aksara_ocr.recognizer import ink_box, model_input
+
 CANVAS_H, CANVAS_W = 64, int(os.environ.get("IMG_WIDTH", 512))
 DOT_LIMIT = 4.0
+# Share of lines photographed from far away (letters of 14 to 30 px) and share out of focus. Until V2.9 no line was
+# lower than 30 px, and nearly all that came out small or soft were replaced by the undamaged line.
+# Less of the letters left than this and nobody can read them: the undamaged line is used.
+LEGIBLE = 0.35
+SMALL_RATIO = float(os.environ.get("SMALL_RATIO", 0.25))
+BLUR_RATIO = float(os.environ.get("BLUR_RATIO", 0.3))
 # Share of lines whose letters are redrawn as if from another typeface (see restyle).
 RESTYLE_RATIO = float(os.environ.get("RESTYLE_RATIO", 0.0))
 
@@ -55,23 +63,8 @@ def clean_line(gray: np.ndarray) -> np.ndarray:
 
 
 def to_canvas(gray: np.ndarray) -> np.ndarray:
-    """Same as aksara_ocr.recognizer.OCR.preprocess."""
-    if gray.mean() > 127:
-        _, ink = cv2.threshold(gray, 0, 255, cv2.THRESH_BINARY_INV + cv2.THRESH_OTSU)
-    else:
-        _, ink = cv2.threshold(gray, 15, 255, cv2.THRESH_BINARY)
-    canvas = np.zeros((CANVAS_H, CANVAS_W), np.uint8)
-    pts = np.argwhere(ink > 15)
-    if pts.size == 0:
-        return canvas
-    (y0, x0), (y1, x1) = pts.min(axis=0), pts.max(axis=0)
-    crop = ink[max(0, y0 - 4): y1 + 5, max(0, x0 - 4): x1 + 5]
-    h, w = crop.shape
-    k = min((CANVAS_H - 12) / h, (CANVAS_W - 20) / w)
-    nw, nh = max(1, int(w * k)), max(1, int(h * k))
-    x, y = (CANVAS_W - nw) // 2, (CANVAS_H - nh) // 2
-    canvas[y: y + nh, x: x + nw] = cv2.resize(crop, (nw, nh), interpolation=cv2.INTER_AREA)
-    return canvas
+    """What the recognizer makes of a line."""
+    return model_input(gray, CANVAS_H, CANVAS_W)
 
 
 # ----------------------------------------------------------------- rendering
@@ -202,23 +195,33 @@ def _halftone(shape: tuple[int, int]) -> np.ndarray:
     return (field > np.quantile(field, 1 - random.uniform(0.05, 0.26))).astype(np.float32)
 
 
-def _similar(a: np.ndarray, b: np.ndarray) -> float:
-    """Overlap of the ink of two canvases, tolerant to a small shift (specks move the ink box)."""
-    x = cv2.GaussianBlur(a.astype(np.float32), (0, 0), 1.2)
-    y = cv2.GaussianBlur(b.astype(np.float32), (0, 0), 1.2)
-    norm = float(np.sqrt((x * x).sum() * (y * y).sum())) + 1e-6
-    y = cv2.copyMakeBorder(y, 4, 4, 8, 8, cv2.BORDER_CONSTANT, value=0)
-    return float(cv2.matchTemplate(y, x, cv2.TM_CCORR).max()) / norm
+def _legible(line: np.ndarray, ink: np.ndarray) -> float:
+    """How much of the letters `ink` (0..1) is left once the cleaned line is black and white, 0..1: the share of
+    their strokes that is still ink, or of the gaps in and between them that is still open if that is less.
+    Letters that ran together lose the gaps, however much they overlap with what was printed."""
+    found = ink_box(line)
+    if found is None:
+        return 0.0
+    size = (max(8, ink.shape[1] * 96 // ink.shape[0]), 96)
+    left = cv2.resize(found[0], size, interpolation=cv2.INTER_AREA) > 127
+    strokes = cv2.resize(ink, size, interpolation=cv2.INTER_LINEAR) > 0.5
+    near = cv2.morphologyEx(strokes.astype(np.uint8), cv2.MORPH_CLOSE, np.ones((9, 9), np.uint8)) > 0
+    gaps = near & ~strokes
+    kept = float((left & strokes).sum()) / max(1, strokes.sum())
+    return min(kept, float((gaps & ~left).sum()) / gaps.sum()) if gaps.any() else kept
 
 
 def _capture(x: np.ndarray, old: bool) -> np.ndarray | None:
     """Ink (0..1) -> paper, dots, blur, noise, camera -> cleaned model input. None = no ink."""
     # capture resolution: real line crops are 40-110 px high (some old scans less)
-    target = random.triangular(30, 120, 66)
+    small, soft = random.random() < SMALL_RATIO, random.random() < BLUR_RATIO
+    target = random.uniform(14, 30) if small else random.triangular(30, 120, 66)
     k = target / x.shape[0]
+    intact = to_canvas((255 - 255 * x).astype(np.uint8))
     x = cv2.resize(x, (max(12, int(x.shape[1] * k)), max(12, int(x.shape[0] * k))), interpolation=cv2.INTER_AREA)
     h, w = x.shape
-    intact = to_canvas((255 - 255 * x).astype(np.uint8)) if x.mean() < 0.5 else None
+    if x.mean() >= 0.5:
+        return None
     paper = random.uniform(185, 255) + random.uniform(0, 14) * _noise((h, w), 60)
     dark = random.uniform(0, 90) if random.random() < 0.8 else random.uniform(90, 140)
     if old and random.random() < 0.6:
@@ -226,23 +229,23 @@ def _capture(x: np.ndarray, old: bool) -> np.ndarray | None:
         level = random.uniform(30, 150)
         paper = paper * (1 - dots) + level * dots
     img = paper * (1 - x) + dark * x
-    if random.random() < 0.5:
-        img = cv2.GaussianBlur(img, (0, 0), random.uniform(0.3, 1.3))
-    if random.random() < 0.15:
+    if soft:  # as far as a person can still read it; a small line has less left to lose
+        img = cv2.GaussianBlur(img, (0, 0), max(0.3, h * random.uniform(0.02, 0.05 if small else 0.08)))
+    elif random.random() < 0.5:
+        img = cv2.GaussianBlur(img, (0, 0), min(0.03 * h, random.uniform(0.3, 1.3)))
+    if not small and random.random() < 0.15:
         kernel = np.zeros((5, 5), np.float32)
         cv2.line(kernel, (0, random.randint(0, 4)), (4, random.randint(0, 4)), 1.0)
         img = cv2.filter2D(img, -1, kernel / kernel.sum())
-    img = img + np.random.randn(h, w) * random.uniform(0, 12)
-    if random.random() < 0.25:  # dust and holes in the ink
+    img = img + np.random.randn(h, w) * random.uniform(0, 6 if small or soft else 12)
+    if not small and random.random() < 0.25:  # dust and holes in the ink
         n = int(h * w * random.uniform(0.0003, 0.004))
         img[np.random.randint(0, h, n), np.random.randint(0, w, n)] = random.choice([0, 60, 255])
     img = np.clip(img, 0, 255).astype(np.uint8)
     if random.random() < 0.3:
         img = cv2.imdecode(cv2.imencode(".jpg", img, [cv2.IMWRITE_JPEG_QUALITY, random.randint(20, 75)])[1], cv2.IMREAD_GRAYSCALE)
-    out = to_canvas(clean_line(img))
-    if intact is None:
-        return None
-    return out if _similar(out, intact) >= 0.75 else intact  # damaged beyond reading
+    img = clean_line(img)
+    return to_canvas(img) if _legible(img, x) >= LEGIBLE else intact
 
 
 def augment_real(gray: np.ndarray, first: bool) -> np.ndarray:
