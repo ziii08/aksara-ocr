@@ -6,6 +6,8 @@ versions follow [Semantic Versioning](https://semver.org/) for the code and the 
 
 ## [Unreleased]
 
+## [3.0.0] - 2026-12-29
+
 ### Added
 - V3.0 models for both scripts, trained on small and blurred lines as well; `tools/fetch_models.py` now gets them.
   NusaAksara: Javanese 91.0 / 24.7 -> 92.7 / 28.3 (bold old print 88.8 -> 94.9), Sundanese 96.4 / 62.0 -> 96.5 / 61.4.
@@ -238,7 +240,8 @@ The V2.5 model weights are published with this release under Apache-2.0.
 
 \* with the V2.4 page pipeline.
 
-[Unreleased]: https://github.com/ziii08/aksara-ocr/compare/v2.12.0...HEAD
+[Unreleased]: https://github.com/ziii08/aksara-ocr/compare/v3.0.0...HEAD
+[3.0.0]: https://github.com/ziii08/aksara-ocr/compare/v2.12.0...v3.0.0
 [2.12.0]: https://github.com/ziii08/aksara-ocr/compare/v2.11.0...v2.12.0
 [2.11.0]: https://github.com/ziii08/aksara-ocr/compare/v2.10.0...v2.11.0
 [2.10.0]: https://github.com/ziii08/aksara-ocr/compare/v2.9.1...v2.10.0
