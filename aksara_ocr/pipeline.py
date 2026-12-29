@@ -405,12 +405,13 @@ def canvas_to_crop(ocr: OCR, crop: np.ndarray):
     found = ink_box(crop)
     if found is None:
         return None
-    _, left, top, right, bottom = found
+    binary, left, top, right, bottom = found
     cw, ch = right - left, bottom - top
+    larger = binary.shape[1] / crop.shape[1]  # small lines are enlarged first
     scale = min((ocr.h - 12) / ch, (ocr.w - 20) / cw)
     nw = max(1, int(cw * scale))
     off = (ocr.w - nw) // 2
-    return lambda cx: left + (cx - off) * cw / nw
+    return lambda cx: (left + (cx - off) * cw / nw) / larger
 
 
 # letters that start a new place on the line (everything else is a mark on the letter before)
