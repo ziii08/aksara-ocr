@@ -22,7 +22,7 @@ from aksara_ocr import pipeline
 from aksara_ocr.models import default_set, model_sets
 folder = model_sets()[default_set()]["path"]
 real = {}
-for s in ("jawa", "sunda"):
+for s in model_sets()[default_set()]["scripts"]:
     real[s] = Interpreter(model_path=str(folder / f"aksara_{s}_ocr.tflite")); real[s].allocate_tensors()
 class Js:
     def __init__(self, a): self.a = a
@@ -103,7 +103,7 @@ def test_every_text_is_in_the_table_in_both_languages():
 
 def test_repeated_runs_end_with_the_direct_reading():
     from aksara_ocr.models import model_sets
-    if not any(len(s["scripts"]) == 2 for s in model_sets().values()):
+    if not model_sets():
         pytest.skip("no model set installed")
     out = subprocess.run([sys.executable, "-c", REPLAY], cwd=ROOT, capture_output=True, text=True, timeout=120)
     assert out.returncode == 0, out.stderr[-2000:]

@@ -4,6 +4,7 @@
 |---|---|---|---|
 | NusaX sentences, transliterated | `data/<script>/corpus_v2/{train,val,test}.jsonl` | CC BY-SA 4.0 ([NusaX](https://github.com/IndoNLP/nusax)) | yes |
 | Wikisource running text | `data/<script>/corpus_v2/wikisource.jsonl.gz` | CC BY-SA 4.0 (jv/su/ban.wikisource.org contributors) | yes |
+| Counts of letter pairs in that text | `aksara_ocr/letter_order.json` (`tools/make_letter_order.py`) | CC BY-SA 4.0, as the text | yes |
 | Scanned Javanese lines: transcriptions | `data/jawa/real_lines/*.jsonl` | CC BY-SA 4.0 (Wikisource contributors) | yes |
 | Scanned Javanese lines: images | `data/jawa/real_lines/images.tar` | public domain (Wikimedia Commons) | release asset |
 | Fonts | `data/fonts/<script>/` | per font, see `data/fonts/README.md` | redistributable ones only |

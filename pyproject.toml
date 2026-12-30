@@ -54,7 +54,7 @@ aksara-ocr = "aksara_ocr.__main__:main"
 packages = ["aksara_ocr"]
 
 [tool.setuptools.package-data]
-aksara_ocr = ["script_filter.json"]
+aksara_ocr = ["letter_order.json", "script_filter.json"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

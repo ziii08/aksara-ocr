@@ -12,7 +12,7 @@ from functools import cache
 import cv2
 import numpy as np
 
-from . import decode, layout, script_filter
+from . import decode, layout, letter_order, script_filter
 from .measure import per_image, remember, round_morphology
 from .models import get_model
 from .orthography import ALL_MARKS, JAWA_BASE, JAWA_HAS_VOWEL, RULES, is_valid
@@ -35,6 +35,11 @@ DEFAULT_PREP = ("focus", "frame", "dots", "light")
 PER_LINE_SCRIPT = True  # script "auto": a line may go to the other model (mix_scripts)
 PER_LINE_MARGIN = 0.15  # ... when that model is this much more confident
 PROBE_LINES = 2  # script "auto": so many clear lines tell the script of the page (run_pipelines)
+CLEAR_LEAD = 0.05  # ... clear: one model leads by this much on a line of at least ...
+CLEAR_LETTERS = 10  # ... this many letters, or is more confident by 2 x PER_LINE_MARGIN on a shorter one
+LETTER_ORDER = 0.03  # script "auto": weight of how well the letters follow each other, next to the confidence ...
+ORDER_LETTERS = 5  # ... in full from this many letters on; the order says nothing about a single letter
+MISSED_LETTERS = 0.3  # script "auto": a model that read less than half the letters of another loses up to this much
 MIN_EXTRA_LETTERS = 3   # ... and a line only that model kept is added if it has this many letters
 ORTHO_DECODE = True     # re-read lines whose greedy reading cannot be written (decode.constrained_beam)
 DEFAULT_MODE = "auto"    # whole line at once; only very long lines are cut (see split_long_line)
@@ -1386,10 +1391,9 @@ def run_pipelines(gray: np.ndarray, scripts: list[str], set_key: str, mode: str,
             now, largest = largest[:PROBE_LINES], largest[PROBE_LINES:]
             read([(m, n) for m in range(len(ocrs)) for n in now])
             for n in now:
-                sure = [float(np.mean([_confidence(ocr, probs) for _, probs in of[n]])) for ocr, of in zip(ocrs, reads)]
-                first, second = sorted(sure, reverse=True)[:2]
-                if first >= 0.9 and first - second >= 2 * PER_LINE_MARGIN:
-                    clear.append(sure.index(first))
+                told = _clear_script(scripts, [_reading(ocr, [p for _, p in of[n]]) for ocr, of in zip(ocrs, reads)])
+                if told is not None:
+                    clear.append(told)
         if len(clear) >= enough and len(set(clear)) == 1:
             best = clear[0]
             read([(best, n) for n in everything])
@@ -1404,9 +1408,40 @@ def run_pipelines(gray: np.ndarray, scripts: list[str], set_key: str, mode: str,
     return results()
 
 
-def _confidence(ocr: OCR, probs: np.ndarray) -> float:
-    path = decode.greedy(probs, ocr.blank, len(ocr.labels))
-    return float(np.mean([probs[t, i] for i, t in path])) if path else 0.0
+def _reading(ocr: OCR, pieces: list[np.ndarray]) -> tuple[float, str]:
+    """Confidence and text of a line, from the model output of its pieces."""
+    paths = [decode.greedy(probs, ocr.blank, len(ocr.labels)) for probs in pieces]
+    sure = [float(np.mean([probs[t, i] for i, t in path])) if path else 0.0 for path, probs in zip(paths, pieces)]
+    return float(np.mean(sure)), ocr.to_unicode([ocr.labels[i] for path in paths for i, _ in path])
+
+
+def script_scores(scripts: list[str], readings: list[list[tuple[float, str]]]) -> list[float]:
+    """How well the reading of each model, (confidence, text) of its lines, fits its script. Confidence alone mixes
+    up scripts with similar letters: Javanese and Balinese models are both sure of each other's text, but the
+    letters then rarely make words. And one letter read surely is no better than a word read a little less so."""
+    sizes = [[len(letter_order.letters(text)) for _, text in lines] for lines in readings]
+    longest = max(map(sum, sizes))
+    weight = LETTER_ORDER * min(1.0, max(0, longest - 1) / (ORDER_LETTERS - 1))
+    scores = []
+    for script, lines, size in zip(scripts, readings, sizes):
+        order = letter_order.likelihood(script, [text for _, text in lines])
+        if order is None:
+            scores.append(-1.0)
+            continue
+        conf = sum(c * n for (c, _), n in zip(lines, size)) / sum(size)
+        scores.append(conf + weight * order - MISSED_LETTERS * max(0.0, 1 - 2 * sum(size) / longest))
+    return scores
+
+
+def _clear_script(scripts: list[str], readings: list[tuple[float, str]]) -> int | None:
+    """Which model a line clearly belongs to, given the confidence and text that each model read."""
+    by_conf = sorted((conf for conf, _ in readings), reverse=True)
+    if by_conf[0] >= 0.9 and by_conf[0] - by_conf[1] >= 2 * PER_LINE_MARGIN:
+        return [conf for conf, _ in readings].index(by_conf[0])
+    scores = script_scores(scripts, [[reading] for reading in readings])
+    second, best = np.argsort(scores)[-2:]
+    long = len(letter_order.letters(readings[best][1])) >= CLEAR_LETTERS
+    return int(best) if long and readings[best][0] >= 0.9 and scores[best] - scores[second] >= CLEAR_LEAD else None
 
 
 def run_pipeline(gray: np.ndarray, script: str, set_key: str, mode: str, debug: bool,
@@ -1559,7 +1594,7 @@ def _from_page(res: dict, back: np.ndarray) -> None:
 
 def _letters(text: str) -> int:
     """Base letters in a reading, without marks, digits, punctuation and letters joined below another."""
-    return sum(unicodedata.category(c) == "Lo" and text[i - 1:i] != "\uA9C0" for i, c in enumerate(text))
+    return sum(unicodedata.category(c) == "Lo" and text[i - 1:i] not in ("\uA9C0", "\u1B44") for i, c in enumerate(text))
 
 
 def mix_scripts(main: dict, *others: dict) -> dict:
@@ -1575,6 +1610,7 @@ def mix_scripts(main: dict, *others: dict) -> dict:
     for line in main["lines"]:
         better = [alt for alt in by_box.pop(tuple(line["box"][1::2]), [])
                   if alt["text"] and alt["conf"] - line["conf"] >= PER_LINE_MARGIN
+                  and 2 * _letters(alt["text"]) >= _letters(line["text"])
                   and (alt["aksara"] or 0) >= (line["aksara"] or 0)]
         if better:
             lines.append(max(better, key=lambda alt: alt["conf"]))
@@ -1608,12 +1644,15 @@ def unsure(res: dict) -> bool:
 
 def read_page(gray: np.ndarray, script: str, scripts: list[str], set_key: str, mode: str, prep: tuple[str, ...],
               only_aksara: bool, debug: bool) -> dict:
-    """Clean the page once and read it; script "auto" runs every model and keeps the most confident reading."""
+    """Clean the page once and read it; script "auto" runs every model and keeps the reading that fits its script best."""
     cands = run_pipelines(gray, [s for s in SCRIPTS if s in scripts] if script == "auto" else [script], set_key, mode,
                           debug, prep, only_aksara)
     if script != "auto":
         return cands[0]
-    res = next((r for r in cands if r.pop("main", False)), None) or max(cands, key=lambda r: r["conf"])
+    res = next((r for r in cands if r.pop("main", False)), None)
+    if res is None:
+        scores = script_scores([r["script"] for r in cands], [[(x["conf"], x["text"]) for x in r["lines"]] for r in cands])
+        res = cands[int(np.argmax(scores))]
     res["auto"] = {r["script"]: r["conf"] for r in cands}
     if PER_LINE_SCRIPT:
         res = mix_scripts(res, *(r for r in cands if r is not res))
