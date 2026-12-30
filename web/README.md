@@ -18,5 +18,7 @@ python -m http.server -d web/dist --bind 127.0.0.1 8790   # try it on http://127
 | `send.js` | "Send correction", only in a page built with `--receiver`: asks, then sends to [`receiver/`](../receiver) |
 | `SPACE.md` | becomes `dist/README.md`: the settings of a static Hugging Face Space |
 
+The public demo is updated by `.github/workflows/demo.yml` after each change on `main` that it shows.
+
 A 12-megapixel photo takes about 2 s on a laptop and 4 to 5 s on a mid-range phone of 2022 (Redmi Note 11), where
 opening the page again takes about 12 s. The runtimes come from the jsDelivr CDN and the page fonts from Google Fonts, so those two see that somebody opened the page, but not the image.

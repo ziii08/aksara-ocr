@@ -1,0 +1,36 @@
+# Builds the browser demo and publishes it to the Hugging Face Space after each change on main that it shows.
+# Hugging Face trusts this workflow directly, so there is no token to store:
+# https://huggingface.co/docs/hub/trusted-publishers
+name: Publish the demo
+
+on:
+  push:
+    branches: [main]
+    paths: ["aksara_ocr/**", "lens/**", "web/**", ".github/workflows/demo.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency: demo
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      HF_OIDC_RESOURCE: spaces/ziii08/aksara-ocr
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -e ".[dev]" "huggingface_hub>=1.19"
+      - run: python tools/fetch_models.py
+      - name: The browser version reads the same as the desktop version
+        run: pytest tests/test_web.py
+      - run: python web/build.py --receiver https://aksara-corrections.pages.dev
+      - run: hf upload ziii08/aksara-ocr web/dist . --repo-type space --commit-message "Update to ${GITHUB_SHA::7}"
