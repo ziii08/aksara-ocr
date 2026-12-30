@@ -71,6 +71,10 @@
   .ask p { margin: 10px 0 0; color: var(--soft); }
   .ask .row { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; margin-top: 28px; }
   .live .ask { display: none; }
+  .opening { position: relative; display: none; margin: 0; color: #fff; font-size: 21px; font-weight: 500; }
+  .cam-wait .opening { display: block; }
+  .cam-wait .ask, .cam-wait #live { visibility: hidden; }
+  .cam-wait .ask { position: absolute; }
   .finder .chips { position: absolute; left: 50%; bottom: 16px; transform: translateX(-50%); }
   .examples { position: absolute; left: 12px; right: 12px; bottom: 12px; z-index: 4; display: none; gap: 10px;
     padding: 12px; border-radius: 22px; background: var(--card); box-shadow: 0 12px 40px rgba(0,0,0,.6); }
@@ -84,6 +88,9 @@
   .shutter { width: 76px; height: 76px; border: 4px solid #fff; border-radius: 50%; padding: 4px; }
   .shutter span { display: block; width: 100%; height: 100%; border-radius: 50%; background: #fff; transition: transform .12s; }
   .shutter:active span { transform: scale(.9); }
+  /* the camera is on its way: a ring runs round the button, which waits */
+  .shutter.wait { border-color: rgba(255,255,255,.3); border-top-color: #fff; animation: spin .8s linear infinite; }
+  .shutter.wait span { opacity: .35; transform: scale(.8); }
 
   .view { position: absolute; inset: 0; overflow: auto; display: none; overscroll-behavior: contain; }
   .has-image .view { display: flex; }
@@ -120,7 +127,8 @@
   .sel-rect { position: absolute; border: 3px solid #fff; border-radius: 12px; box-shadow: 0 0 0 9999px rgba(0,0,0,.5); pointer-events: none; }
   .crop-mode .wrap { cursor: crosshair; touch-action: none; }
   .busy { position: absolute; inset: 0; z-index: 4; display: none; place-items: center; background: rgba(0,0,0,.35); }
-  .busy.on { display: grid; }
+  .busy.on { display: grid; align-content: center; gap: 14px; }
+  .busy p { margin: 0; padding: 6px 14px; border-radius: 16px; background: rgba(0,0,0,.6); color: #fff; font-weight: 500; }
   .spin { width: 44px; height: 44px; border: 4px solid rgba(255,255,255,.3); border-top-color: #fff;
     border-radius: 50%; animation: spin .8s linear infinite; }
   @keyframes spin { to { transform: rotate(360deg); } }
@@ -212,7 +220,7 @@
     .crop-mode .scroll { display: block; }
     .toast { bottom: 28px; }
   }
-  @media (prefers-reduced-motion: reduce) { * { transition: none !important; } .spin { animation-duration: 3s; } }
+  @media (prefers-reduced-motion: reduce) { * { transition: none !important; } .spin, .shutter.wait { animation-duration: 3s; } }
 </style>
 <script>
 // Every text of the page, in Indonesian (id) and English (en). Elements with data-t / data-t-title get theirs on load,
@@ -265,6 +273,8 @@ const TEXTS = {
   "sure": { "id": "yakin {p}%", "en": "confidence {p}%" },
   "autoScript": { "id": "otomatis: {scores}", "en": "automatic: {scores}" },
   "noText": { "id": "(tidak ada teks terbaca)", "en": "(no text was read)" },
+  "openingCamera": { "id": "Membuka kamera…", "en": "Opening the camera…" },
+  "readingNow": { "id": "Membaca tulisan…", "en": "Reading the text…" },
   "takePhoto": { "id": "Ambil foto", "en": "Take a photo" },
   "tapShutter": { "id": "Ketuk tombol putih, lalu arahkan ke aksara Sunda atau Jawa", "en": "Tap the white button, then point at Sundanese or Javanese script" },
   "dropHere": { "id": "Seret foto aksara ke sini", "en": "Drag a photo of the script here" },
@@ -392,6 +402,7 @@ function tr(key, vars = {}) { return TEXTS[key][LANG].replace(/\{(\w+)\}/g, (_, 
               <button class="pill" id="liveBtn"><svg aria-hidden="true"><use href="#i-camera"/></svg><span data-t="useCamera"></span></button>
             </div>
           </div>
+          <p class="opening" data-t="openingCamera" role="status"></p>
           <div class="chips phone"><button data-script="auto" data-t="scriptAuto"></button><button data-script="sunda" data-t="sunda"></button><button data-script="jawa" data-t="jawa"></button></div>
         </div>
         <div class="examples" id="examples"><span data-t="tryExample"></span>
@@ -408,7 +419,7 @@ function tr(key, vars = {}) { return TEXTS[key][LANG].replace(/\{(\w+)\}/g, (_, 
         <div class="textlayer" id="textlayer"></div>
       </div>
       <div class="lensbar" id="lensbar" hidden><button id="copySelBtn" data-t="copy"></button><button id="fixSelBtn" data-t="fix"></button><button id="selAllBtn" data-t="all"></button></div></div>
-      <div class="busy" id="busy"><div class="spin"></div></div>
+      <div class="busy" id="busy"><div class="spin"></div><p data-t="readingNow"></p></div>
       <input type="file" id="fileIn" accept="image/*">
       <input type="file" id="camIn" accept="image/*" capture="environment">
     </section>
@@ -1026,40 +1037,61 @@ $("grab").addEventListener("pointerdown", (e) => {
 // ---------------------------------------------------------------- camera
 // The picture of the camera stays in the page; only a photo that is taken is read. Browsers give the camera to
 // https and localhost only: elsewhere, or when it is refused, the button opens the phone's camera app instead.
-const cam = { stream: null, wanted: false, blocked: !(navigator.mediaDevices && navigator.mediaDevices.getUserMedia), starting: false };
+const cam = { stream: null, ready: 0, taking: false, wanted: false, blocked: !(navigator.mediaDevices && navigator.mediaDevices.getUserMedia), starting: false };
 async function startLive() {
   if (cam.stream || cam.starting) return;
   cam.starting = cam.wanted = true;
+  camWait(true);
+  let stream = null;
   try {
-    const stream = await navigator.mediaDevices.getUserMedia({ audio: false,
+    stream = await navigator.mediaDevices.getUserMedia({ audio: false,
       video: { facingMode: "environment", width: { ideal: 1920 }, height: { ideal: 1440 } } });
     if (state.dataUrl || document.hidden || !cam.wanted) return stream.getTracks().forEach((t) => t.stop());
     cam.stream = stream;
-    $("live").srcObject = stream; $("live").hidden = false;
+    const v = $("live");
+    v.srcObject = stream; v.hidden = false;
     document.body.classList.add("live");
-    $("live").play().catch(() => {});
+    v.play().catch(() => {});
+    let shown = false;
+    if (v.requestVideoFrameCallback) v.requestVideoFrameCallback(() => { shown = true; });
+    else v.onplaying = () => { shown = true; };
+    while (!shown && cam.stream === stream) await new Promise((r) => setTimeout(r, 40));  // or closed meanwhile
+    cam.ready = Date.now();
   } catch {
     cam.blocked = true; cam.wanted = false;
     toast(tr("cameraBlocked"), 4000);
-  } finally { cam.starting = false; }
+  } finally {
+    cam.starting = false; camWait(false);
+    // hidden and shown again while it was opening, as by the question whether the camera may be used
+    if (cam.wanted && !cam.stream && !document.hidden && !state.dataUrl) startLive();
+  }
+}
+function camWait(on) {
+  document.body.classList.toggle("cam-wait", on);
+  for (const id of ["shutter", "liveBtn"]) { $(id).classList.toggle("wait", on); $(id).setAttribute("aria-busy", on); }
 }
 function stopLive() {
   if (cam.stream) cam.stream.getTracks().forEach((t) => t.stop());
-  cam.stream = null;
+  cam.stream = null; cam.taking = false;
+  if (!cam.starting) camWait(false);
   $("live").srcObject = null; $("live").hidden = true;
   document.body.classList.remove("live");
 }
 // what is seen is what is read: the part of the frame inside the finder
 function takePhoto() {
   const v = $("live"), w = v.videoWidth, h = v.videoHeight;
-  if (!w || !h) return;
+  if (!w || !h || cam.taking) return;
+  cam.taking = true;
+  v.pause();  // the picture stands still at once, as proof that it was taken
+  $("shutter").classList.add("wait");
   const k = Math.max(v.clientWidth / w, v.clientHeight / h), cw = Math.min(w, v.clientWidth / k), ch = Math.min(h, v.clientHeight / k);
   const cv = document.createElement("canvas");
   cv.width = Math.round(cw); cv.height = Math.round(ch);
   cv.getContext("2d").drawImage(v, (w - cw) / 2, (h - ch) / 2, cw, ch, 0, 0, cv.width, cv.height);
   cv.toBlob((b) => setImage(new File([b], "photo.jpg", { type: "image/jpeg" })), "image/jpeg", 0.94);
 }
-$("shutter").onclick = $("liveBtn").onclick = () => { if (cam.stream) takePhoto(); else if (cam.blocked) $("camIn").click(); else startLive(); };
+// Taps made while the camera was opening, in doubt whether the first one counted, must not take a photo.
+$("shutter").onclick = $("liveBtn").onclick = () => { if (cam.starting) return; if (cam.stream) { if (Date.now() - cam.ready > 500) takePhoto(); } else if (cam.blocked) $("camIn").click(); else startLive(); };
 document.addEventListener("visibilitychange", () => { if (document.hidden) stopLive(); else if (cam.wanted && !state.dataUrl) startLive(); });
 // no question on the first visit: the camera starts by itself only where it was allowed before
 if (phone.matches && !cam.blocked && navigator.permissions)
