@@ -30,4 +30,7 @@ SCRIPTS = {s.key: s for s in (
     Script("sunda", "Sundanese", word_spaces=True,
            misread=lambda l: l.startswith(("digit_", "punct"))
            or l in {"nga_qa", "nga_za", "nga_fa", "nga_va", "nga_xa", "nga_kha", "nga_sya", "avagraha", "space"}),
+    Script("bali", "Balinese", word_spaces=False,
+           misread=lambda l: l.startswith(("digit_", "carik_", "pa")) or l.endswith("_mahaprana")
+           or l in {"windu", "ulu_ricem", "ulu_candra", "taling_repa"}),
 )}

@@ -13,7 +13,7 @@ import sys
 
 TYPES = ("feat", "fix", "perf", "refactor", "docs", "test", "build", "ci", "chore", "style", "revert", "data", "model")
 SCOPES = ("core", "orthography", "pipeline", "lens", "training", "data", "fonts", "eval", "tools", "docs", "ci",
-          "deps", "release", "jawa", "sunda")
+          "deps", "release", "jawa", "sunda", "bali")
 HEADER = re.compile(rf"^(?P<type>{'|'.join(TYPES)})(\((?P<scope>[a-z0-9-]+(,[a-z0-9-]+)*)\))?(?P<bang>!)?: (?P<desc>.+)$")
 MAX_HEADER = 72
 
