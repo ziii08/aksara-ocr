@@ -66,7 +66,9 @@ _http.BaseHTTPRequestHandler = _http.ThreadingHTTPServer = object
 sys.modules["http.server"] = _http
 import server  # noqa: E402  (lens/server.py)
 
-from aksara_ocr import measure, pipeline  # noqa: E402
+from aksara_ocr import measure, pipeline, recognizer  # noqa: E402
+
+recognizer.WORKERS = 1  # a browser has no threads for Python; engine.js reads the noted lines side by side
 
 steady: dict[tuple, tuple] = {}  # what does not depend on readings: done in the first run only
 
@@ -102,15 +104,16 @@ def finished(f):
 
 
 pipeline.read_page = finished(pipeline.read_page)
+pipeline.read_lines = finished(pipeline.read_lines)
 
 
 def line_once(f):
     """A line whose readings are all known is not decoded again in the next run: on a phone that is most of the time."""
-    def g(ocr, crop, want_debug):
+    def g(ocr, crop, want_debug, read=None):
         key = (ocr.it.script, want_debug, crop.shape, hashlib.sha1(crop.tobytes()).hexdigest())
         if key not in steady:
             before = asked
-            result = f(ocr, crop, want_debug)
+            result = f(ocr, crop, want_debug, read)
             if asked > before:
                 return result
             steady[key] = result, None
