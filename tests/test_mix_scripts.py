@@ -31,3 +31,15 @@ def test_a_word_only_the_other_model_kept_is_added():
 
 def test_an_unsure_word_is_left_out():
     assert mix_scripts(SUNDA, page("jawa", line(0, "\ua995\ua9ab\ua98f\ua9a4", conf=0.6))) is SUNDA
+
+
+def test_a_line_goes_to_the_surest_of_the_other_models():
+    unsure = page("sunda", line(40, "\u1b9e\u1bab\u1b94\u1bab", conf=0.5))
+    jawa, bali = line(40, "\ua995\ua9ab\ua98f", conf=0.9), line(40, "\u1b13\u1b2d\u1b13", conf=0.97)
+    out = mix_scripts(unsure, page("jawa", jawa), page("bali", bali))
+    assert [x["script"] for x in out["lines"]] == ["bali"]
+    assert out["scripts"] == ["bali"]
+
+
+def test_one_model_alone_needs_no_mixing():
+    assert mix_scripts(SUNDA) is SUNDA

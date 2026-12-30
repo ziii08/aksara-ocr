@@ -25,7 +25,7 @@ import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from aksara_ocr.metrics import char_report, clean, levenshtein  # noqa: E402
-from aksara_ocr.orthography import canonical_sort_jawa  # noqa: E402
+from aksara_ocr.orthography import spell  # noqa: E402
 from aksara_ocr.recognizer import OCR  # noqa: E402
 from eval.common import DATA, OUT_ROOT  # noqa: E402
 
@@ -76,9 +76,7 @@ def main() -> None:
             continue
         per_script_n[s] += 1
         ocr = models[s]
-        gt = clean(m["transcription"])
-        if s == "jawa":
-            gt = canonical_sort_jawa(gt)
+        gt = spell(s, clean(m["transcription"]))
         latin = sum(c.isascii() and c.isalpha() for c in gt)
         if latin > 0.3 * max(1, len(gt)):
             # Dataset label error: transcription given in Latin, not in script (e.g. Jawa_63).
