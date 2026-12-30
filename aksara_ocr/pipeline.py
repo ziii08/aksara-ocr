@@ -341,8 +341,10 @@ def drop_thin_strips(gray: np.ndarray, spans: list[tuple[int, int]]) -> list[tup
     if len(spans) < 2:
         return spans
     heights = [b - a for a, b in spans]
-    limit = 0.4 * float(np.percentile(heights, 75))
     mask = segmentation_mask(gray)
+    ink = [int(mask[a:b].sum()) for a, b in spans]
+    # a speck or a mouse pointer is no line to measure by
+    limit = 0.4 * float(np.percentile([h for h, n in zip(heights, ink) if n >= 0.05 * max(ink)], 75))
     body = body_height(mask)
     out = []
     for (a, b), hh in zip(spans, heights):
@@ -1020,6 +1022,43 @@ def noise_lines(lines: list[dict]) -> list[bool]:
     return [l["conf"] < JUNK_CONF and l["box"][3] < JUNK_HEIGHT * tall for l in lines]
 
 
+LARGE, MARK_NEAR = 45, 0.2  # letter height in pixels, share of it: see join_mark_rows()
+
+
+def join_mark_rows(gray: np.ndarray, spans: list[tuple[int, int]]) -> list[tuple[int, int]]:
+    """In large letters the gap between the letters and their marks is wide enough to look like a gap between
+    lines. A band is a row of marks when it holds fewer shapes than the line it all but touches, all of them small
+    against the letters of that line, and little ink."""
+    if len(spans) < 2:
+        return spans
+    mask = segmentation_mask(gray)
+    bands = []
+    for i, (a, b) in enumerate(spans):  # (the padding of close bands overlaps)
+        a, b = (max(a, spans[i - 1][1]) if i else a), (max(a + 1, min(b, spans[i + 1][0])) if i + 1 < len(spans) else b)
+        row = mask[a:b].sum(axis=1) if b > a else np.zeros(1)
+        rows = np.flatnonzero(row)
+        if not rows.size:
+            bands.append(None)
+            continue
+        _, _, st, _ = cv2.connectedComponentsWithStats(mask[a:b].astype(np.uint8), 8)
+        st = st[1:][st[1:, cv2.CC_STAT_AREA] >= 12]
+        bands.append((a + int(rows[0]), a + int(rows[-1]) + 1, body_height(mask[a:b]), st[:, cv2.CC_STAT_HEIGHT], int(row.sum())))
+    joined = [list(s) for s in spans]
+    gone = set()
+    for i, band in enumerate(bands):
+        for n in (i + 1, i - 1):  # most marks are above
+            if band is None or not 0 <= n < len(bands) or bands[n] is None or n in gone or not band[3].size:
+                continue
+            tall = bands[n][2]
+            gap = max(bands[n][0] - band[1], band[0] - bands[n][1])
+            if tall >= LARGE and gap <= MARK_NEAR * tall and band[3].max() <= 0.75 * tall \
+                    and band[3].size <= bands[n][3].size and band[4] < 0.4 * bands[n][4]:
+                joined[n] = [min(joined[i][0], joined[n][0]), max(joined[i][1], joined[n][1])]
+                gone.add(i)
+                break
+    return [(a, b) for i, (a, b) in enumerate(joined) if i not in gone]
+
+
 def settle_marks(gray: np.ndarray, spans: list[tuple[int, int]]) -> list[tuple[int, int]]:
     """Give every mark above or below the letters to the line it is nearest to. A level line can have
     an empty row between its letters and their marks, and the cut then fell there: the marks were lost
@@ -1069,7 +1108,8 @@ def find_lines(gray: np.ndarray, mode: str) -> list[tuple[int, int]]:
     if mode != "auto":
         return lines_with_boxes(gray)
     spans_y = lines_with_boxes(gray, min_lh=5)
-    return settle_marks(gray, drop_thin_strips(gray, split_stacked_lines(gray, split_at_gaps(gray, spans_y))))
+    spans_y = split_stacked_lines(gray, split_at_gaps(gray, spans_y))
+    return settle_marks(gray, drop_thin_strips(gray, join_mark_rows(gray, spans_y)))
 
 
 MAX_TILT, MIN_TILT, TILT_GAIN = 6.0, 0.75, 1.15  # degrees, degrees, how much sharper the rows must get
@@ -1375,8 +1415,9 @@ def mix_scripts(main: dict, other: dict) -> dict:
 
 
 def _amount_read(res: dict) -> float:
-    """Letters read, weighted by how sure the model is: text read in the wrong direction gives few and unsure ones."""
-    return sum(max(0.0, line["conf"] - 0.5) * _letters(line["text"]) for line in res["lines"])
+    """Letters read, weighted by how sure the model is. The weight is steep: in the wrong direction a word gives
+    more letters than it has, at 0.75 to 0.9, and in the right one nearly always 0.97 or more."""
+    return sum(max(0.0, 2 * line["conf"] - 1) ** 4 * _letters(line["text"]) for line in res["lines"])
 
 
 def unsure(res: dict) -> bool:
@@ -1402,6 +1443,20 @@ def shrink(gray: np.ndarray, scale: float) -> np.ndarray:
     return cv2.resize(gray, None, fx=scale, fy=scale, interpolation=cv2.INTER_AREA)
 
 
+TURN_BODY = 48  # pixels: letter height at which other directions are tried
+
+
+def _turns(points: np.ndarray, angle: float) -> tuple[list[float], list[float], bool]:
+    """Angles that the lines of the page point to, guesses for a page whose lines do not tell, and whether its ink is
+    taller than wide. angle: see text_direction. Sideways text may face either way. An unsure reading may come from
+    a page that is upside down, or from a sideways word: a few large letters have no rows to tell the direction
+    by, but most words are longer than they are tall, and read sideways they give one letter or two a line."""
+    likely = [angle, angle - 180 if angle > 0 else angle + 180] if abs(angle) > 45 else [angle] if angle else []
+    wide, tall = (np.subtract(*np.percentile(p, [95, 5])) for p in points[:2])
+    guesses = [90.0, -90.0, 180.0] if tall > wide else [180.0, 90.0, -90.0]
+    return likely, [g for g in guesses if all(abs((g - a + 180) % 360 - 180) > 20 for a in likely)], tall > wide
+
+
 def read_any_angle(gray: np.ndarray, script: str, scripts: list[str], set_key: str, mode: str, prep: tuple[str, ...],
                    only_aksara: bool, debug: bool, turn: bool = True) -> dict:
     """Read an image; when its text is not level, turn it first (unless turn is False)."""
@@ -1413,17 +1468,22 @@ def read_any_angle(gray: np.ndarray, script: str, scripts: list[str], set_key: s
     points = _ink_points(gray) if turn and mode == "auto" and min(gray.shape) >= PAGE_MIN else None
     if points is not None:
         angle = text_direction(points, max(gray.shape))
-        # sideways text may face either way, and an unsure reading may come from a page that is upside down
-        turns = [angle] if angle else [180.0] if unsure(res) else []
-        if abs(angle) > 45:
-            turns.append(angle - 180 if angle > 0 else angle + 180)
         level = _amount_read(res)
-        for angle in turns:
-            turned, back = turn_to_text(gray, points, angle)
+        # large letters do not need all their pixels to tell which way is up
+        body = _letter_height(gray)
+        f = min(1.0, TURN_BODY / body) if body else 1.0
+        small, few = (shrink(gray, f), points * [[f], [f], [1]]) if f < 1 else (gray, points)
+        likely, guesses, tall = _turns(points, angle)
+        for angle in likely + guesses:
+            if angle in guesses and not (unsure(res) or tall and _letters(res["text"]) <= 2 * len(res["lines"])):
+                break
+            turned, back = turn_to_text(small, few, angle)
             other = read_page(turned, script, scripts, set_key, mode, prep, only_aksara, debug)
             if _amount_read(other) > max(_amount_read(res), 1.5 * level):
+                back[:, 2] /= f
                 for line in other["lines"]:
                     for b in _boxes(line):
+                        b[:] = [v / f for v in b]
                         _move_box(b, back)
                 other["turn"] += angle
                 res = other
