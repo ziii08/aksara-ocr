@@ -34,7 +34,7 @@ def test_lines_of_a_tilted_page_stay_apart(angle):
 def test_tilt_is_measured_and_points_go_back():
     img = photo(page(), 3)
     (level, fx, fy, _), spans, _, back = pipeline.clean_page(img, "auto", pipeline.DEFAULT_PREP)
-    assert abs(pipeline.page_tilt(pipeline.prepare(img, pipeline.DEFAULT_PREP)[0]) - 3) <= 0.5
+    assert abs(pipeline.page_tilt(pipeline.prepare(img, pipeline.DEFAULT_PREP)[0][0]) - 3) <= 0.5
     middle = (spans[2][0] + spans[2][1]) / 2  # the third of five lines runs through the middle of the page
     x, y = back @ (level.shape[1] / 2, middle, 1.0)
     want = pipeline.clean_page(photo(page(), 0), "auto", pipeline.DEFAULT_PREP)

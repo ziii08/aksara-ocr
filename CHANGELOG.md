@@ -14,6 +14,8 @@ versions follow [Semantic Versioning](https://semver.org/) for the code and the 
 
 ### Fixed
 - Unsure letters are only offered spellings that can be written: a doubled wulu looked exactly like a single one, so two choices seemed the same.
+- Photos of ruled notebook paper: the printed lines are removed first and used to level the page. Before, they joined the
+  lines of text, letters on them were erased, and the page could be read upside down.
 - Latin handwriting beside aksara is dropped more often: next to two lines that are surely aksara, a line that is probably not and is read unsurely goes.
 - Lens on your own computer kept using the model that was current when a setting was last changed. It now goes over to
   a new standard model.
