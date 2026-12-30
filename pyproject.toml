@@ -4,13 +4,13 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "aksara-ocr"
-version = "3.0.0"
-description = "Open-source OCR for Javanese (Hanacaraka) and Sundanese script: CRNN+CTC models, training pipeline and the Aksara Lens web app"
+version = "3.1.0"
+description = "Open-source OCR for Javanese (Hanacaraka), Sundanese and Balinese script: CRNN+CTC models, training pipeline and the Aksara Lens web app"
 readme = "README.md"
 license = "Apache-2.0"
 license-files = ["LICENSE", "NOTICE"]
 requires-python = ">=3.10"
-keywords = ["ocr", "javanese", "sundanese", "aksara", "hanacaraka", "crnn", "ctc", "indonesia"]
+keywords = ["ocr", "javanese", "sundanese", "balinese", "aksara", "hanacaraka", "crnn", "ctc", "indonesia"]
 classifiers = [
     "Programming Language :: Python :: 3",
     "Topic :: Scientific/Engineering :: Image Recognition",

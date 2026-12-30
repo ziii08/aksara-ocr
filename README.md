@@ -1,6 +1,6 @@
 # Aksara OCR
 
-**Open-source OCR for Javanese (ꦲꦤꦕꦫꦏ) and Sundanese (ᮃᮊ᮪ᮞᮛ ᮞᮥᮔ᮪ᮓ) script.** Point it at a photo,
+**Open-source OCR for Javanese (ꦲꦤꦕꦫꦏ), Sundanese (ᮃᮊ᮪ᮞᮛ ᮞᮥᮔ᮪ᮓ) and Balinese (ᬅᬓ᭄ᬱᬭ ᬩᬮᬶ) script.** Point it at a photo,
 a screenshot or a scan, get Unicode text you can copy, from a single word to a page.
 
 [Bahasa Indonesia](https://github.com/ziii08/aksara-ocr/blob/main/README.id.md) · [Model card](https://github.com/ziii08/aksara-ocr/blob/main/docs/MODEL_CARD.md) · [Training](https://github.com/ziii08/aksara-ocr/blob/main/docs/TRAINING.md) ·
@@ -40,9 +40,11 @@ in the second the full stop (꧉) comes out twice.
 | Javanese, printed, 315 lines | **95.6%** | 32.4% |
 | Javanese, handwritten, 470 lines | 90.4% | 24.5% |
 | Sundanese, printed, 823 lines | **96.5%** | 61.4% |
+| Balinese, printed, 445 lines | **97.7%** | 50.6% |
 
 The models are trained for printed text; handwriting is read but not targeted yet. All 809 Javanese
-lines: 92.7% / 28.3%. Sundanese labels often leave out printed punctuation; the letters alone are
+lines: 92.7% / 28.3%. The Balinese lines are
+long, 49 characters on average, so fewer of them are free of any error. Sundanese labels often leave out printed punctuation; the letters alone are
 97.9% correct. On 570 checked lines of other scanned Javanese books (development set): 99.0% / 74.4%.
 
 General-purpose models do far worse on these scripts: in the NusaAksara paper GPT-4o, Gemini 1.5
@@ -52,16 +54,16 @@ Flash and PP-OCRv3 have character error rates above 100%.
 
 ```bash
 pip install aksara-ocr   # numpy, opencv-python-headless, ai-edge-litert
-aksara-ocr photo.jpg             # prints the text; --script jawa|sunda, --json for boxes
+aksara-ocr photo.jpg             # prints the text; --script jawa|sunda|bali, --json for boxes
 ```
 
-The first run downloads the V3.0 models (11 MB, checksums verified) to your user cache; `aksara-ocr --download`
+The first run downloads the V3.1 models (16 MB, checksums verified) to your user cache; `aksara-ocr --download`
 does only that. The web app, training and evaluation need the repository:
 
 ```bash
 git clone https://github.com/ziii08/aksara-ocr.git && cd aksara-ocr
 pip install -e .
-python tools/fetch_models.py     # models -> models/v3.0/
+python tools/fetch_models.py     # models -> models/v3.1/
 python lens/server.py            # Aksara Lens web app on http://127.0.0.1:8765
 ```
 
@@ -93,8 +95,8 @@ data (`tools/export_corrections.py`).
 4. **Writing rules**: if the most likely reading is something no font can draw (a pangkon after a
    vowel, two finals on a letter, ...), the decoder picks the most likely reading that can be
    written ([docs/ORTHOGRAPHY.md](https://github.com/ziii08/aksara-ocr/blob/main/docs/ORTHOGRAPHY.md)).
-5. **Script and noise**: both models read the page, the more confident one wins, and single lines can
-   go to the other script on mixed pages; lines that look like Latin text (menus, dates, captions) are
+5. **Script and noise**: the models read the page, the one that is surer and whose letters follow each other as in real text wins,
+   and single lines can go to another script on mixed pages; lines that look like Latin text (menus, dates, captions) are
    dropped by a small classifier.
 
 The models are trained on rendered lines (NusaX and Wikisource text, 40 fonts, phone-photo,
@@ -129,6 +131,6 @@ CC BY-SA. The NusaAksara test set (non-commercial) is used for evaluation only a
 
 ## Acknowledgements
 
-[NusaX](https://github.com/IndoNLP/nusax), the contributors of Javanese and Sundanese Wikisource,
+[NusaX](https://github.com/IndoNLP/nusax), the contributors of Javanese, Sundanese and Balinese Wikisource,
 Wikimedia Commons, Rizal Budi Leksono for permission to train with five Sundanese fonts, the authors of the fonts listed in [data/fonts/README.md](https://github.com/ziii08/aksara-ocr/blob/main/data/fonts/README.md),
 and [NusaAksara](https://huggingface.co/datasets/NusaAksara/NusaAksara) for an honest test set.

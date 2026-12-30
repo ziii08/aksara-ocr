@@ -19,7 +19,7 @@ sys.path.insert(0, str(ROOT))
 from aksara_ocr.models import default_set, model_sets  # noqa: E402
 
 REPO = "https://github.com/ziii08/aksara-ocr"
-DOWNLOAD_MB = 35  # runtime 22 MB compressed, models 11 MB
+DOWNLOAD_MB = 40  # runtime 22 MB compressed, models 16 MB
 # settings that only make sense on the developer's machine
 HIDE = ".ctl:has(> :is(#modelSet, #compareSet, #mode, #prep)), #debugBtn { display: none !important }"
 NOTE = f"""<div class="note"><span id="loading"></span>

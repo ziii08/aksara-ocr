@@ -21,12 +21,32 @@ from pathlib import Path
 from .models import data_home, model_sets
 
 REPO = "ziii08/aksara-ocr"
-DEFAULT = "v3.0"
+DEFAULT = "v3.1"
 ATTEMPTS, PAUSE = 5, 2  # tries per file, seconds before the next one (times the try number)
 RELEASES = {
+    # adds Balinese; the Javanese and Sundanese models are those of V3.0
+    "v3.1": {
+        "tag": "v3.1.0",
+        "info": {"label": "V3.1", "default": True, "order": -3},
+        "files": {
+            "aksara_bali_ocr.tflite": "7552409106812edf53be1d0c1f6c9d9e59f32727e6d42cee29e7f6185e592950",
+            "aksara_jawa_ocr.tflite": "8a71bfe9b0c2211ec2de34ca4152eaff7b1b4064c7fe6fb38435203f93103ceb",
+            "aksara_sunda_ocr.tflite": "9935fcb6913151646ef3203ba980436371ef04956a571c4308a7eed4e363fb85",
+            "labels_bali.json": "3788add8ef7f640f78fb435ca408a48b33a5962b6aed163685dcbeb0f8345077",
+            "labels_jawa.json": "22e86d1f11d58ada9ca001e132fbeff34b473b07bf86bde838cec00795501844",
+            "labels_sunda.json": "262046a4e7c61727ace2ce7ac6252923e3f76018a7da33f5e82bfecceef52f98",
+            "script_filter.json": "534797d88b079eff1551b2224c94263f552e9968e4b774e8a54f3835fce8657a",
+        },
+        # Keras weights of the same models, to warm-start training (INITIAL_WEIGHTS); release name -> local name
+        "checkpoints": {
+            "aksara_bali_crnn_v3.1.weights.h5": ("bali.weights.h5", "ecafbc29dac3a929b976d853497c1f7c8d3c20af008c2d2b1a1b340bff43a09b"),
+            "aksara_jawa_crnn_v3.0.weights.h5": ("jawa.weights.h5", "cfee30398dc704c183ec89d812984f3e8dad1060029b0a4dbec505ee7af07c0d"),
+            "aksara_sunda_crnn_v3.0.weights.h5": ("sunda.weights.h5", "fb3fe7c29c1c38c59af0a6fde1422e967fd87827748198d1a827ad952ef9a4a7"),
+        },
+    },
     "v3.0": {
         "tag": "v3.0.0",
-        "info": {"label": "V3.0", "default": True, "order": -2},
+        "info": {"label": "V3.0", "order": -2},
         "files": {
             "aksara_jawa_ocr.tflite": "8a71bfe9b0c2211ec2de34ca4152eaff7b1b4064c7fe6fb38435203f93103ceb",
             "aksara_sunda_ocr.tflite": "9935fcb6913151646ef3203ba980436371ef04956a571c4308a7eed4e363fb85",
@@ -167,7 +187,7 @@ def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--set", default=DEFAULT, choices=sorted(RELEASES))
     ap.add_argument("--real-lines", action="store_true", help="also the scanned Javanese lines (167 MB, for training)")
-    ap.add_argument("--checkpoints", action="store_true", help="also the Keras weights to fine-tune (97 MB) -> checkpoints/<set>/")
+    ap.add_argument("--checkpoints", action="store_true", help="also the Keras weights to fine-tune (165 MB) -> checkpoints/<set>/")
     a = ap.parse_args()
     rel, ok = RELEASES[a.set], fetch_set(a.set)
     if a.checkpoints:

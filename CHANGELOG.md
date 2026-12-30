@@ -6,7 +6,14 @@ versions follow [Semantic Versioning](https://semver.org/) for the code and the 
 
 ## [Unreleased]
 
+## [3.1.0] - 2026-12-31
+
+The Javanese and Sundanese models are those of 3.0.0.
+
 ### Added
+- **Balinese script.** A model for printed Balinese (NusaAksara, 445 lines: 97.7 / 50.6), its letters and writing rules,
+  running text and seven open fonts. Script "auto" now chooses between three scripts; NusaAksara with "auto" stays the
+  same for Javanese (92.68 -> 92.65) and Sundanese (96.39 -> 96.38).
 - `generate_sequence.py --other-samples`: lines in the other scripts that a model should read nothing in, and
   `eval/script_choice.py`, which measures how often script "auto" picks the right model.
 

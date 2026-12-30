@@ -215,6 +215,31 @@ The Javanese threshold (`--keep jawa=0.999`) was raised from 0.995 after both th
 kept, 99.0% after) and the NusaAksara report (90.92%, 91.01% after) had been seen, so that Javanese figure is not fully
 independent of the test set.
 
+## V3.1: Balinese
+
+The released Balinese model is Bali v1 (next section) trained for six more epochs at LR 2e-4 on 120,000 Balinese lines and
+28,739 lines of Javanese and Sundanese with empty labels (`--other-samples`), so that it reads nothing in a script that is
+not its own. Jawa and Sunda are the models of V3.0.
+
+| | Bali v1 | V3.1 |
+|---|---:|---:|
+| Balinese, synthetic, 252 images | 99.56% / 91.3% | 99.64% / 90.5% |
+| - in the font it was not trained on | 98.24% / 72.2% | 98.68% / 72.2% |
+| lines of other scripts in which it still reads something | nearly all | 0.5% |
+| right script chosen, `eval/script_choice.py`, of 720 | 674 | **692** |
+
+NusaAksara (report only; chars / exact). With the script given, Balinese reads 97.68% / 50.6%, letters alone 97.91% / 56.2%.
+With script "auto":
+
+| | V3.0, two scripts | with Bali v1 | V3.1 |
+|---|---:|---:|---:|
+| Javanese, 809 lines | 92.68% / 28.2% | 91.98% / 27.4% | 92.65% / 28.1% |
+| Sundanese, 823 lines | 96.39% / 60.5% | 96.28% / 59.3% | 96.38% / 60.3% |
+| Balinese, 445 lines | - | 97.38% / 47.9% | 97.54% / 50.3% |
+
+The Latin filter of the Balinese readings is the one trained for Bali v1: a new one kept only 86% of rendered Balinese
+words of 2 to 5 letters, the old one 94%.
+
 ## First Balinese model (not released)
 
 Bali v1: Javanese V3.0 weights, 120,000 rendered lines in six open fonts, no real scans. Synthetic lines: 99.56% / 91.3%,

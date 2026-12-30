@@ -1,26 +1,26 @@
-# Model card: Aksara OCR V3.0
+# Model card: Aksara OCR V3.1
 
-V3.0 brings new Javanese and Sundanese models that were also trained on small and blurred lines. The Javanese one is the
+V3.1 adds a Balinese model. The other two are those of V3.0, which brought new Javanese and Sundanese models that were also trained on small and blurred lines. The Javanese one is the
 first since V2.5 that reads real documents better (docs/EVALUATION.md).
 
 ## What the models do
 
-Read one line of printed **Javanese (Hanacaraka, U+A980–A9DF)** or **Sundanese (U+1B80–1BBF)**
-script and return Unicode text. Two separate models, run by the pipeline in `aksara_ocr/`, which
+Read one line of printed **Javanese (Hanacaraka, U+A980–A9DF)**, **Sundanese (U+1B80–1BBF)**
+or **Balinese (U+1B00–1B7F)** script and return Unicode text. A separate model for each, run by the pipeline in `aksara_ocr/`, which
 finds the lines on a photo, screenshot or scan, cleans the page and decides between the scripts.
 
-| | Jawa | Sunda |
-|---|---|---|
-| Architecture | CNN (6 blocks) + 2×BiLSTM(256) + CTC | CNN (6 blocks) + 1×BiLSTM(128) + CTC |
-| Input | 64×512 grayscale, white ink on black | same |
-| Output | 128 steps × 92 (91 labels + blank) | 128 steps × 70 (69 labels + blank) |
-| Labels | letters, murda, swara, sandhangan, pada, digits | letters, rarangken, digits, space, `. , - ? ! \| : " ( )` |
-| File | `aksara_jawa_ocr.tflite`, 4.8 MB (int8 weights) | `aksara_sunda_ocr.tflite`, 6.5 MB (float32) |
-| Training | V3.0: V2.5 weights + 15 epochs, Kaggle T4 | V3.0: V2.9 weights + 15 epochs, Kaggle T4 |
+| | Jawa | Sunda | Bali |
+|---|---|---|---|
+| Architecture | CNN (6 blocks) + 2×BiLSTM(256) + CTC | CNN (6 blocks) + 1×BiLSTM(128) + CTC | as Jawa |
+| Input | 64×512 grayscale, white ink on black | same | same |
+| Output | 128 steps × 92 (91 labels + blank) | 128 steps × 70 (69 labels + blank) | 128 steps × 75 (74 labels + blank) |
+| Labels | letters, murda, swara, sandhangan, pada, digits | letters, rarangken, digits, space, `. , - ? ! \| : " ( )` | letters, vowel letters, signs, carik, digits |
+| File | `aksara_jawa_ocr.tflite`, 4.8 MB (int8 weights) | `aksara_sunda_ocr.tflite`, 6.5 MB (float32) | `aksara_bali_ocr.tflite`, 4.8 MB (int8 weights) |
+| Training | V3.0: V2.5 weights + 15 epochs, Kaggle T4 | V3.0: V2.9 weights + 15 epochs, Kaggle T4 | V3.0 Jawa weights + 120,000 lines, then 6 epochs with other scripts, Kaggle T4 |
 
 ## Training data
 
-- Text: NusaX sentences (CC BY-SA 4.0) and running text from Javanese and Sundanese Wikisource
+- Text: NusaX sentences (CC BY-SA 4.0) and running text from Javanese, Sundanese and Balinese Wikisource
   (CC BY-SA), transliterated to aksara where the source is Latin. Wikisource works are split
   between training and validation by work.
 - Fonts: 35 Javanese fonts and 18 Sundanese ones (some of both converted from Latin key positions,
@@ -30,6 +30,8 @@ finds the lines on a photo, screenshot or scan, cleans the page and decides betw
   Rizal Budi Leksono.
 - Jawa scans: 48,289 lines, a fifth of their labels corrected automatically (`tools/clean_labels.py`), from public-domain books (Wikimedia Commons) with Wikisource
   transcriptions; 4 more books for validation (data/jawa/real_lines/README.md).
+- Bali: rendered lines only, in six open fonts (a seventh is held out), 148,739 lines of which 28,739 are Javanese or
+  Sundanese with an empty label. The text comes from transcribed palm-leaf manuscripts, whose spelling is older than print.
 - Not used for training: NusaAksara, user photos.
 
 ## How well they read
@@ -40,6 +42,7 @@ NusaAksara (real documents; the pipeline as shipped, orthography-constrained dec
 |---|---:|---:|
 | Jawa, 809 lines | **92.70%** | **28.3%** |
 | Sunda, 823 lines | **96.54%** | **61.4%** |
+| Bali, 445 lines | **97.68%** | **50.6%** |
 
 By kind of document (`eval/nusaaksara_groups.json`, judged by eye per document):
 
@@ -78,10 +81,12 @@ Small and blurred print (`eval/small_print.py`, lines 32 px high): out of focus 
   (~128 such errors; Lens has a "dha spelling" option that rewrites ꦣ→ꦝ).
 - Frequent Jawa confusions: cecak missing or added, ꦶ↔ꦼ, ꦢ↔ꦤ, ꦩ↔ꦥ. Sunda: ᮩ→ᮨ, small dots
   and quotes.
+- **Bali was only trained on rendered text.** The digits ᭒ ᭓ ᭖ and the letters ᬍ ᬑ ᬏ look the same; only their neighbours tell
+  them apart. Photos of signs and lontar were not measured.
 - Printed text only; handwriting, manuscripts (lontar, pegon) and decorative lettering were not
   trained.
-- With `script="auto"`, 5 of 809 NusaAksara Javanese images are not entirely read as Javanese (chars 92.70 -> 92.66%), and
-  16 of 823 Sundanese ones not entirely as Sundanese (96.54 -> 96.41%); most are single letters, some of which look alike;
+- With `script="auto"` a few NusaAksara images are not entirely read in their own script: Jawa 92.70 -> 92.65%, Sunda
+  96.54 -> 96.38%, Bali 97.68 -> 97.54%; most are single letters, some of which look alike;
   set the script when you know it. Mixed pages are read per line.
 - Latin text next to aksara is dropped by a classifier: about 92% (Jawa) and 97% (Sunda) of Latin lines go, and 1-2% of real aksara lines in
   difficult renderings with them. Lens can show everything ("Teks lain").

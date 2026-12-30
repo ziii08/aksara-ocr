@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Does script "auto" choose the right script? Test sentences and single words of every script, rendered cleanly.
 
-    python eval/script_choice.py [--set v3.0] [--per-script 120] [--seed 1]"""
+    python eval/script_choice.py [--set v3.1] [--per-script 120] [--seed 1]"""
 from __future__ import annotations
 
 import argparse
