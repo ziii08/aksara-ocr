@@ -1,6 +1,6 @@
 # Aksara OCR
 
-**OCR open source untuk aksara Jawa (ꦲꦤꦕꦫꦏ) dan Sunda (ᮃᮊ᮪ᮞᮛ ᮞᮥᮔ᮪ᮓ).** Arahkan ke foto, tangkapan
+**OCR open source untuk aksara Jawa (ꦲꦤꦕꦫꦏ), Sunda (ᮃᮊ᮪ᮞᮛ ᮞᮥᮔ᮪ᮓ), dan Bali (ᬅᬓ᭄ᬱᬭ ᬩᬮᬶ).** Arahkan ke foto, tangkapan
 layar atau hasil scan, dan dapatkan teks Unicode yang bisa disalin, dari satu kata sampai satu halaman.
 
 [English](README.md) · [Model card](docs/MODEL_CARD.md) · [Training](docs/TRAINING.md) ·
@@ -40,6 +40,7 @@ di baris kedua tanda titik (꧉) terbaca dua kali.
 | Jawa, cetakan, 315 baris | **95,6%** | 32,4% |
 | Jawa, tulisan tangan, 470 baris | 90,4% | 24,5% |
 | Sunda, cetakan, 823 baris | **96,5%** | 61,4% |
+| Bali, cetakan, 445 baris | **97,7%** | 50,6% |
 
 Model dilatih untuk teks cetakan; tulisan tangan tetap dibaca tapi belum jadi sasaran. Semua 809
 baris Jawa: 92,7% / 28,3%. Label Sunda sering tidak menulis tanda baca yang tercetak; hurufnya saja
@@ -49,16 +50,16 @@ baris Jawa: 92,7% / 28,3%. Label Sunda sering tidak menulis tanda baca yang terc
 
 ```bash
 pip install aksara-ocr
-aksara-ocr foto.jpg              # cetak teksnya; --script jawa|sunda, --json untuk kotak per baris
+aksara-ocr foto.jpg              # cetak teksnya; --script jawa|sunda|bali, --json untuk kotak per baris
 ```
 
-Saat pertama dijalankan, model V3.0 (11 MB) diunduh ke folder cache. Untuk aplikasi web, training, dan evaluasi,
+Saat pertama dijalankan, model V3.1 (16 MB) diunduh ke folder cache. Untuk aplikasi web, training, dan evaluasi,
 ambil repo-nya:
 
 ```bash
 git clone https://github.com/ziii08/aksara-ocr.git && cd aksara-ocr
 pip install -e .
-python tools/fetch_models.py     # model -> models/v3.0/
+python tools/fetch_models.py     # model -> models/v3.1/
 python lens/server.py            # Aksara Lens di http://127.0.0.1:8765 (--tailscale untuk dibuka dari HP)
 ```
 

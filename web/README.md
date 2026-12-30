@@ -2,7 +2,7 @@
 
 The Lens page as static files: no server, and the image stays on the visitor's device
 unless they choose to send a correction. The first visit downloads about
-35 MB (Python, OpenCV and the models), which the browser then keeps.
+40 MB (Python, OpenCV and the models), which the browser then keeps.
 
 ```bash
 python web/build.py                                      # -> web/dist/
