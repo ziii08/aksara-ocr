@@ -1,5 +1,5 @@
 """
-Character vocabularies and index mappings for the Javanese and Sundanese CRNN OCR models.
+Character vocabularies and index mappings for the CRNN OCR models.
 
 Label indices are the alphabetical order of the label names; changing a name or adding a
 class changes the model output layout (see training/train.py load_weights_tolerant).
@@ -137,15 +137,16 @@ SUNDA_CHARS: dict[str, str] = {
     ")": "punct_paren_right",
 }
 
+# script -> its characters (see scripts.py for everything else about a script)
+CHARS = {"jawa": JAWA_CHARS, "sunda": SUNDA_CHARS}
+
+
 class ScriptVocab:
     def __init__(self, script_type: str):
         self.script_type = script_type.lower()
-        if self.script_type == "jawa":
-            self.char_to_label = JAWA_CHARS
-        elif self.script_type == "sunda":
-            self.char_to_label = SUNDA_CHARS
-        else:
+        if self.script_type not in CHARS:
             raise ValueError(f"Unknown script: {script_type}")
+        self.char_to_label = CHARS[self.script_type]
 
         self.label_to_char = {v: k for k, v in self.char_to_label.items()}
 
