@@ -20,6 +20,8 @@ from .recognizer import OCR, background_is_bright, ink_box, otsu_threshold, read
 from .scripts import SCRIPTS
 
 MAX_SIDE = 2000          # downscale big phone photos before segmentation
+SURE_AKSARA = 0.9        # script filter: next to this many lines that are surely aksara, a line that is ...
+SURE_LINES = 2           # ... more likely other text, and is read unsurely as well, is dropped (doubtful_lines)
 JUNK_CONF = 0.45         # auto mode: a line read this unsure next to good lines is noise, not text ...
 JUNK_HEIGHT = 0.7        # ... if it is also lower than this x the tallest good line
 LOW_CONF = 0.60          # characters below this are flagged in the UI
@@ -1012,6 +1014,15 @@ def unbend(gray: np.ndarray) -> tuple[np.ndarray, np.ndarray | None]:
     return layout.shifted(gray, down, 255 if bright_background(gray) else 0, cv2.INTER_CUBIC), down
 
 
+def doubtful_lines(lines: list[dict]) -> list[bool]:
+    """Handwritten or decorative Latin can look a little like aksara to the script filter, whose
+    threshold is low so that no real line is lost. Beside lines that are surely aksara there is
+    something to compare with: a line that is probably not, and that the model could not read
+    clearly either, is other text. Page numbers look odd to the filter too, but are read clearly."""
+    sure = sum(l["_p"] is not None and l["_p"] >= SURE_AKSARA and l["conf"] >= 0.75 for l in lines)
+    return [sure >= SURE_LINES and l["_p"] is not None and l["_p"] < 0.5 and l["conf"] < 0.75 for l in lines]
+
+
 def noise_lines(lines: list[dict]) -> list[bool]:
     """Noise next to clearly read lines (moire strips above or below the text on screen photos) is
     read with low confidence and is thin. A line as tall as the good ones is text the model is
@@ -1406,7 +1417,7 @@ def _put_together(ocr: OCR, page: tuple, lines: list[tuple[np.ndarray, list[tupl
     if only_aksara:
         # Latin and other non-aksara text on the page (menus, dates, captions): see script_filter.py
         thr = script_filter.threshold(script, ocr.model_dir)
-        keep = [l["_p"] is None or l["_p"] >= thr or not l["text"] for l in lines_out]
+        keep = [l["_p"] is None or l["_p"] >= thr and not d or not l["text"] for l, d in zip(lines_out, doubtful_lines(lines_out))]
         # a crop of one short reading (a single letter, a word from an alphabet chart) is what the
         # user pointed at: rare letters read with low confidence look "not aksara" to the filter
         # (Sunda single letters: correct 81 -> 74 of 102 with the filter, Codex review B7)

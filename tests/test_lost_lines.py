@@ -35,3 +35,12 @@ def test_a_cut_through_the_strokes_does_not_halve_the_letters():
 
 def test_a_wide_gap_stays_a_gap():
     assert pipeline.body_height(stencil_letters(12)) < 25
+
+
+def test_a_doubtful_line_is_dropped_only_beside_sure_aksara():
+    def read(p, conf):
+        return {"_p": p, "conf": conf}
+    sure = [read(0.99, 0.95), read(0.95, 0.9)]
+    latin, number, unsure = read(0.44, 0.57), read(0.3, 0.95), read(0.8, 0.5)
+    assert pipeline.doubtful_lines([*sure, latin, number, unsure]) == [False, False, True, False, False]
+    assert not any(pipeline.doubtful_lines([sure[0], latin, number, unsure]))
