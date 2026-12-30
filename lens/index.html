@@ -5,13 +5,13 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
 <title>Aksara Lens</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600&family=Noto+Sans+Javanese:wght@400;600&family=Noto+Sans+Sundanese:wght@400;600&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600&family=Noto+Sans+Javanese:wght@400;600&family=Noto+Sans+Sundanese:wght@400;600&family=Noto+Sans+Balinese:wght@400;600&display=swap">
 <style>
   :root {
     --bg: #000; --sheet: #212226; --card: #2b2c31; --btn: #34363c; --line: #3d3f46;
     --text: #fff; --soft: #d5d6da; --muted: #b4b6bd; --blue: #a9c7ff; --on-blue: #0a1d42; --sel: #2f3c55;
     --warn: #ffe08a; --bad: #ffb4ab; --good: #a6d8b0;
-    --aksara: "Noto Sans Javanese", "Noto Sans Sundanese", system-ui, sans-serif;
+    --aksara: "Noto Sans Javanese", "Noto Sans Sundanese", "Noto Sans Balinese", system-ui, sans-serif;
   }
   * { box-sizing: border-box; }
   html, body { margin: 0; height: 100%; overflow: hidden; background: var(--bg); color: var(--text); color-scheme: dark;
@@ -233,6 +233,7 @@ const TEXTS = {
   "scriptAuto": { "id": "Otomatis", "en": "Automatic" },
   "jawa": { "id": "Jawa", "en": "Javanese" },
   "sunda": { "id": "Sunda", "en": "Sundanese" },
+  "bali": { "id": "Bali", "en": "Balinese" },
   "model": { "id": "Model", "en": "Model" },
   "compare": { "id": "Bandingkan", "en": "Compare" },
   "mode": { "id": "Mode", "en": "Mode" },
@@ -290,9 +291,8 @@ const TEXTS = {
   "fix": { "id": "Betulkan", "en": "Correct" },
   "done": { "id": "Selesai", "en": "Done" },
   "all": { "id": "Pilih semua", "en": "Select all" },
-  "titleSunda": { "id": "Aksara Sunda", "en": "Sundanese script" },
-  "titleJawa": { "id": "Aksara Jawa", "en": "Javanese script" },
-  "titleBoth": { "id": "Aksara Jawa dan Sunda", "en": "Javanese and Sundanese script" },
+  "titleScripts": { "id": "Aksara {names}", "en": "{names} script" },
+  "and": { "id": "dan", "en": "and" },
   "lineCount": { "id": "{n} baris", "en": "Lines: {n}" },
   "unsureMark": { "id": "{n} huruf", "en": "{n} unsure" },
   "unsureHint": { "id": "ragu. Ketuk huruf kuning, lalu pilih yang benar.", "en": "Tap a yellow letter and choose the right one." },
@@ -479,6 +479,8 @@ async function loadModels() {
     o1.title = o2.title = s.scripts.join("/");
     ms.add(o1); cs.add(o2);
   }
+  const offered = [...$("script").options].map((o) => o.value);
+  for (const s of new Set(r.sets.flatMap((s) => s.scripts))) if (!offered.includes(s)) offerScript(s);
   const saved = JSON.parse(localStorage.getItem("lens.prefs2") || "{}");
   for (const k of ["script", "modelSet", "compareSet", "mode", "prep", "dda", "onlyAksara"]) {
     if (saved[k] === undefined || k === "modelSet" && saved.standard !== ms.options[0]?.value) continue;  // a new standard model replaces an old choice
@@ -643,7 +645,7 @@ function renderText() {
   const scripts = res.scripts || [res.script];
   const auto = res.auto ? ` · ${tr("autoScript", { scores: Object.entries(res.auto).map(([k, v]) => `${k} ${(v * 100).toFixed(0)}%`).join(", ") })}` : "";
   $("meta").textContent = `${tr("sure", { p: (res.conf * 100).toFixed(0) })} · ${res.ms} ms${auto}`;
-  let h = read.length ? `<div class="title"><h2>${tr(scripts.length > 1 ? "titleBoth" : scripts[0] === "jawa" ? "titleJawa" : "titleSunda")}</h2>
+  let h = read.length ? `<div class="title"><h2>${tr("titleScripts", { names: scripts.map((s) => tr(s)).join(", ").replace(/, (?=[^,]*$)/, ` ${tr("and")} `) })}</h2>
     <span class="meta">${tr("lineCount", { n: read.length })}</span></div>` : `<div class="hint">${tr("noText")}</div>`;
   h += `<div class="hint" id="unsure"></div>`;
   h += `<div class="fulltext" id="fulltext">${read.map(({ i }) => `<div data-i="${i}">${marked(i)}</div>`).join("")}</div><div class="lines">`;
@@ -1015,7 +1017,20 @@ function scriptChips() {
     b.classList.toggle("on", on); b.setAttribute("aria-pressed", on);
   });
 }
-document.querySelectorAll("[data-script]").forEach((b) => b.onclick = () => { $("script").value = b.dataset.script; settingChanged(); });
+// Jawa and Sunda are always there; another script appears when a model set reads it
+function offerScript(s) {
+  const o = new Option(tr(s), s);
+  o.dataset.t = s;
+  $("script").add(o);
+  document.querySelectorAll(".chips").forEach((c) => {
+    const b = c.appendChild(document.createElement("button"));
+    b.dataset.script = b.dataset.t = s;
+    b.textContent = tr(s);
+    b.onclick = pickScript;
+  });
+}
+function pickScript(e) { $("script").value = e.currentTarget.dataset.script; settingChanged(); }
+document.querySelectorAll("[data-script]").forEach((b) => b.onclick = pickScript);
 scriptChips();
 function settingChanged() { scriptChips(); savePrefs(); runOcr(); }
 
