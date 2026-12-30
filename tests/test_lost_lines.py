@@ -44,3 +44,12 @@ def test_a_doubtful_line_is_dropped_only_beside_sure_aksara():
     latin, number, unsure = read(0.44, 0.57), read(0.3, 0.95), read(0.8, 0.5)
     assert pipeline.doubtful_lines([*sure, latin, number, unsure]) == [False, False, True, False, False]
     assert not any(pipeline.doubtful_lines([sure[0], latin, number, unsure]))
+
+
+def test_other_directions_are_not_tried_once_two_lines_are_sure():
+    def read(aksara, conf):
+        return {"aksara": aksara, "conf": conf, "text": "ꦏꦤ"}
+    sure, poor = [read(0.99, 0.92), read(0.95, 0.88)], [read(0.8, 0.5)] * 6
+    assert not pipeline.unsure({"conf": 0.6, "lines": sure + poor})
+    assert pipeline.unsure({"conf": 0.6, "lines": sure[:1] + poor})
+    assert pipeline.unsure({"conf": 0.73, "lines": [read(0.97, 0.74), read(0.93, 0.73)]})  # as read upside down

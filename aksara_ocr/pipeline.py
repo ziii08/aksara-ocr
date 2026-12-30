@@ -21,6 +21,7 @@ from .scripts import SCRIPTS
 
 MAX_SIDE = 2000          # downscale big phone photos before segmentation
 SURE_AKSARA = 0.9        # script filter: next to this many lines that are surely aksara, a line that is ...
+SURE_READ = 0.85         # ... and read this clearly, in the right direction (unsure)
 SURE_LINES = 2           # ... more likely other text, and is read unsurely as well, is dropped (doubtful_lines)
 JUNK_CONF = 0.45         # auto mode: a line read this unsure next to good lines is noise, not text ...
 JUNK_HEIGHT = 0.7        # ... if it is also lower than this x the tallest good line
@@ -1535,8 +1536,10 @@ def _amount_read(res: dict) -> float:
 
 
 def unsure(res: dict) -> bool:
-    """Is this reading doubtful enough to try the page the other way up?"""
-    return res["conf"] < 0.9 or _amount_read(res) == 0
+    """Is this reading doubtful enough to try the page the other way up? Not when some lines are surely aksara:
+    handwriting has doubtful lines in the right direction too, and trying the others took half of the time."""
+    sure = sum((line.get("aksara") or 0) >= SURE_AKSARA and line["conf"] >= SURE_READ for line in res["lines"])
+    return sure < SURE_LINES and (res["conf"] < 0.9 or _amount_read(res) == 0)
 
 
 def read_page(gray: np.ndarray, script: str, scripts: list[str], set_key: str, mode: str, prep: tuple[str, ...],
