@@ -24,6 +24,8 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT), str(ROOT / "lens")]
 from server import pair_lines  # noqa: E402
 
+from aksara_ocr.scripts import SCRIPTS  # noqa: E402
+
 KEY = re.compile(r"\d{4}-\d\d-\d\d-[0-9a-f]{8}")
 
 
@@ -36,7 +38,7 @@ def unpack(value: bytes) -> tuple[dict, bytes]:
     """The entry and its photo; ValueError when either cannot be used."""
     head, _, photo = value.partition(b"\n")
     e = json.loads(head)
-    if not KEY.fullmatch(e["id"]) or e["script"] not in ("jawa", "sunda"):
+    if not KEY.fullmatch(e["id"]) or e["script"] not in SCRIPTS:
         raise ValueError("not an entry of the receiver")
     if cv2.imdecode(np.frombuffer(photo, np.uint8), cv2.IMREAD_GRAYSCALE) is None:
         raise ValueError("the photo cannot be read")
