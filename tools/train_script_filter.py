@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""Train script_filter.json for one model set: aksara lines (scanned Jawa lines from Wikisource, rendered Jawa and
-Sunda lines) against Latin lines rendered the same way (photo-like, cleaned like inference).
+"""Train script_filter.json for one model set: aksara lines (scanned Jawa lines from Wikisource, rendered lines
+of every script) against Latin lines rendered the same way (photo-like, cleaned like inference).
 NusaAksara is NOT used here; it is the check afterwards (how many real aksara lines get dropped).
 
     python tools/train_script_filter.py --model-set v2.5     # writes models/v2.5/script_filter.json
@@ -21,6 +21,7 @@ sys.path.insert(0, str(ROOT))
 from aksara_ocr import pipeline as lens  # noqa: E402
 from aksara_ocr import script_filter as sf  # noqa: E402
 from aksara_ocr.models import default_set, model_sets  # noqa: E402
+from aksara_ocr.scripts import SCRIPTS  # noqa: E402
 from training import generate_sequence as gs  # noqa: E402
 from training import realistic  # noqa: E402
 
@@ -43,8 +44,8 @@ EXTRA = ["Home Berita Sepakbola Budaya Wisata", "Kamis, 15 Sep 2022 10:30 WIB", 
 
 def latin_texts(rnd):
     out = list(EXTRA)
-    for script in ("jawa", "sunda"):
-        for line in open(ROOT / f"data/{script}/corpus_v2/train.jsonl", encoding="utf-8"):
+    for path in sorted(ROOT.glob("data/*/corpus_v2/train.jsonl")):  # NusaX sentences carry their Latin original
+        for line in open(path, encoding="utf-8"):
             w = json.loads(line)["latin"].split()
             for _ in range(2):
                 n = rnd.choice([1, 2, 3, 4, 6, 8, 10])
@@ -81,7 +82,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--model-set", default=None, help="default: the default model set")
     ap.add_argument("--n", type=int, default=1400)
-    ap.add_argument("--keep", default="jawa=0.999,sunda=0.99",
+    ap.add_argument("--keep", default="jawa=0.999,sunda=0.99,bali=0.99",
                     help="share of aksara lines to keep, per script (threshold from out-of-fold predictions)")
     ap.add_argument("--folds", type=int, default=5)
     ap.add_argument("--out", type=Path, help="default: script_filter.json in the model set folder")
@@ -93,7 +94,7 @@ def main():
     np.random.seed(5)
     lat = latin_texts(rnd)
     out = {}
-    for script in ("jawa", "sunda"):
+    for script in model_sets()[a.model_set]["scripts"]:
         ocr = lens.get_model(a.model_set, script)
         fonts = sorted((ROOT / f"data/fonts/{script}").glob("*.[ot]tf"))
         text = [json.loads(l)["text"] for l in gzip.open(ROOT / f"data/{script}/corpus_v2/wikisource.jsonl.gz", "rt")]
@@ -107,9 +108,9 @@ def main():
         for _ in range(a.n):  # Latin
             t = rnd.choice(lat)
             add(realistic.render(t, str(rnd.choice(LATIN_FONTS)), [rnd.choice(lat)], old_print=0.15, clean=rnd.random() < 0.3), 0)
-        for _ in range(a.n if script == "sunda" else a.n // 2):  # rendered aksara
+        for _ in range(a.n // 2 if script == "jawa" else a.n):  # rendered aksara
             t = rnd.choice(text)
-            t = " ".join(t.split()[: rnd.randint(1, 9)]) if script == "sunda" else t[: rnd.randint(4, 50)]
+            t = " ".join(t.split()[: rnd.randint(1, 9)]) if SCRIPTS[script].word_spaces else t[: rnd.randint(4, 50)]
             drawn_by = gs.fonts_covering(t, fonts)  # the others draw boxes, which are not aksara
             if not drawn_by:
                 continue

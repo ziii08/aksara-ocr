@@ -1,12 +1,12 @@
 // Receives corrections from the public Aksara Lens page and keeps them in Workers KV (see README.md).
 // One value per correction: a line of JSON, then the photo. There is no way to read them back through this address.
 const MAX_IMAGE = 3_000_000, MAX_TEXT = 6000, MAX_LINES = 300, KEEP_DAYS = 180;
-const LETTERS = /[\uA980-\uA9DF\u1B80-\u1BBF]/;
+const LETTERS = /[\uA980-\uA9DF\u1B00-\u1BBF]/;
 
 // Only the fields that are needed, each of the kind it should be; null when something is wrong.
 export function checked(entry) {
   const text = (t) => typeof t === "string" && t.length <= MAX_TEXT;
-  if (!entry || !["jawa", "sunda"].includes(entry.script) || !text(entry.read) || !text(entry.truth) || !LETTERS.test(entry.truth)) return null;
+  if (!entry || !["jawa", "sunda", "bali"].includes(entry.script) || !text(entry.read) || !text(entry.truth) || !LETTERS.test(entry.truth)) return null;
   if (!Array.isArray(entry.lines) || entry.lines.length > MAX_LINES) return null;
   const lines = [];
   for (const l of entry.lines) {
