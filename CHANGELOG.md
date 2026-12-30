@@ -12,6 +12,8 @@ versions follow [Semantic Versioning](https://semver.org/) for the code and the 
   the other model reads only the doubtful lines (43% fewer readings on book pages).
 
 ### Fixed
+- Unsure letters are only offered spellings that can be written: a doubled wulu looked exactly like a single one, so two choices seemed the same.
+- Latin handwriting beside aksara is dropped more often: next to two lines that are surely aksara, a line that is probably not and is read unsurely goes.
 - Lens on your own computer kept using the model that was current when a setting was last changed. It now goes over to
   a new standard model.
 - A photo of one word in large letters: long strokes were erased as rules, marks were cut off, and a word photographed
