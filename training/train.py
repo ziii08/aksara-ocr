@@ -24,7 +24,7 @@ from tensorflow import keras
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(PROJECT_ROOT))
-
+from aksara_ocr.scripts import SCRIPTS  # noqa: E402
 from aksara_ocr.vocab import ScriptVocab  # noqa: E402
 from training.architecture import create_model  # noqa: E402
 
@@ -283,7 +283,7 @@ open({str(out)!r}, 'wb').write(conv.convert())
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="Train sequence CRNN model")
-    parser.add_argument("--script", type=str, required=True, choices=["jawa", "sunda"])
+    parser.add_argument("--script", type=str, required=True, choices=list(SCRIPTS))
     parser.add_argument("--epochs", type=int, default=25)
     parser.add_argument("--lr", type=float, default=5e-4)
     parser.add_argument("--resume", action="store_true", help="Start from the saved checkpoint if there is one")

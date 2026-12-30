@@ -22,6 +22,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from aksara_ocr import metrics as ev  # noqa: E402
 from aksara_ocr import pipeline as lens  # noqa: E402
+from aksara_ocr.scripts import SCRIPTS  # noqa: E402
 from eval.common import OUT_ROOT  # noqa: E402
 from eval.synthetic_stress import gt_of, load_generator, render, wrap  # noqa: E402
 
@@ -84,7 +85,7 @@ def report(tags: list[str], script: str) -> None:
 
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--script", choices=["jawa", "sunda"], required=True)
+    ap.add_argument("--script", choices=list(SCRIPTS), required=True)
     ap.add_argument("--model-set", default=None)
     ap.add_argument("--seed", type=int, default=31)
     ap.add_argument("--shard", default="0/1")

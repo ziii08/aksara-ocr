@@ -28,6 +28,7 @@ ROOT = HERE.parent
 sys.path.insert(0, str(ROOT))
 from aksara_ocr import pipeline  # noqa: E402
 from aksara_ocr.models import available_sets, available_sets_map, default_set  # noqa: E402
+from aksara_ocr.scripts import SCRIPTS  # noqa: E402
 
 EXAMPLES = {f"/examples/{p.name}": p for p in (HERE / "examples").glob("*.jpg")}
 LOG_DIR = ROOT / "outputs" / "lens_log"
@@ -84,8 +85,8 @@ def save_image(data_url: str, folder: Path) -> str:
 def handle_correction(req: dict) -> dict:
     """Keep the image with the text the user confirmed or corrected, for evaluation and training data."""
     script, truth = req.get("script"), req.get("truth", "")
-    if script not in ("jawa", "sunda"):
-        raise ValueError("aksara harus jawa atau sunda")
+    if script not in SCRIPTS:
+        raise ValueError(f"aksara harus salah satu dari: {', '.join(SCRIPTS)}")
     if not isinstance(truth, str) or not truth.strip() or len(truth) > MAX_TRUTH:
         raise ValueError("teks koreksi kosong atau terlalu panjang")
     pipeline.decode_image(req["image"])  # refuse what is not an image before storing it

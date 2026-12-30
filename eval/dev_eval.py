@@ -28,6 +28,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from aksara_ocr import pipeline, scan_labels  # noqa: E402
 from aksara_ocr.models import default_set  # noqa: E402
+from aksara_ocr.scripts import SCRIPTS  # noqa: E402
 from eval.common import OUT_ROOT, score, summarize  # noqa: E402
 
 
@@ -66,7 +67,7 @@ def bootstrap(rows: list[dict], old: dict[str, dict], n: int = 2000, seed: int =
 
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("--script", choices=["jawa", "sunda"], required=True)
+    ap.add_argument("--script", choices=list(SCRIPTS), required=True)
     ap.add_argument("--tag", required=True)
     ap.add_argument("--set", default=None, help="model set (default: the default set)")
     ap.add_argument("--data", type=Path, help="jsonl with file + text (default: data/<script>/real_lines/val.jsonl)")

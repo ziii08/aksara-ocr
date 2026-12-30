@@ -32,6 +32,7 @@ from aksara_ocr import metrics as ev  # noqa: E402
 from aksara_ocr import orthography  # noqa: E402
 from aksara_ocr import pipeline as lens  # noqa: E402
 from aksara_ocr.models import default_set  # noqa: E402
+from aksara_ocr.scripts import SCRIPTS  # noqa: E402
 from eval.common import OUT_ROOT  # noqa: E402
 
 FONT_PX = 44
@@ -135,7 +136,7 @@ def edge_insertions(gt: str, pred: str) -> int:
 
 def main() -> None:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--script", choices=["jawa", "sunda"], required=True)
+    ap.add_argument("--script", choices=list(SCRIPTS), required=True)
     ap.add_argument("--model-set", default=None, help="default: the default model set")
     ap.add_argument("--script-auto", action="store_true", help="let the pipeline pick the script, as Lens does by default")
     ap.add_argument("--mode", default="app", choices=["app", "line", "auto"])

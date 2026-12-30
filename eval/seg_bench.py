@@ -22,6 +22,7 @@ from PIL import Image, ImageDraw, ImageFont
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
+from aksara_ocr.scripts import SCRIPTS  # noqa: E402
 from eval import synthetic_stress as st  # noqa: E402
 from eval.common import DATA  # noqa: E402
 
@@ -55,7 +56,7 @@ def photo(img: np.ndarray, rng: random.Random) -> np.ndarray:
 
 def main() -> None:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--script", choices=["jawa", "sunda"], required=True)
+    ap.add_argument("--script", choices=list(SCRIPTS), required=True)
     ap.add_argument("--n", type=int, default=120, help="pages")
     ap.add_argument("--seed", type=int, default=3)
     ap.add_argument("--save", type=Path)
