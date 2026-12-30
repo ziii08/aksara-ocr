@@ -22,6 +22,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from aksara_ocr.orthography import Report  # noqa: E402
+from aksara_ocr.scripts import SCRIPTS  # noqa: E402
 from aksara_ocr.vocab import ScriptVocab  # noqa: E402
 
 FIELDS = ("unicode_continuous", "unicode_raw", "unicode", "text")
@@ -52,13 +53,13 @@ def dataset(path: Path, script: str):
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("--script", choices=["jawa", "sunda"], action="append")
+    ap.add_argument("--script", choices=list(SCRIPTS), action="append")
     ap.add_argument("--dataset", type=Path, help="a generated dataset folder (metadata.json)")
     ap.add_argument("--max-invalid", type=float, help="allowed share of invalid texts (default 0.02, 0.005 with --dataset)")
     a = ap.parse_args()
     if a.max_invalid is None:
         a.max_invalid = 0.005 if a.dataset else 0.02
-    scripts = a.script or ["jawa", "sunda"]
+    scripts = a.script or list(SCRIPTS)
     worst = 0.0
     for script in scripts:
         groups = dataset(a.dataset, script) if a.dataset else sources(script)
