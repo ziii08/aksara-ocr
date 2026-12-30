@@ -47,8 +47,7 @@ def nusaaksara_group(script: str, file: str) -> str:
 
 def norm(script: str, text: str) -> str:
     """What `chars` compares: no whitespace or format characters; Jawa marks in canonical order."""
-    t = clean(text)
-    return orthography.canonical_sort_jawa(t) if script == "jawa" else t
+    return orthography.spell(script, clean(text))
 
 
 def literal(text: str) -> str:

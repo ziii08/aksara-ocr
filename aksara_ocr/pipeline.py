@@ -16,8 +16,9 @@ import numpy as np
 from . import decode, layout, script_filter
 from .measure import per_image, remember, round_morphology
 from .models import get_model
-from .orthography import JAWA_BASE, JAWA_HAS_VOWEL
+from .orthography import ALL_MARKS, JAWA_BASE, JAWA_HAS_VOWEL, RULES
 from .recognizer import OCR, background_is_bright, ink_box, otsu_threshold
+from .scripts import SCRIPTS
 
 _lock = Lock()  # TFLite interpreters are not thread-safe
 
@@ -27,7 +28,7 @@ JUNK_HEIGHT = 0.7        # ... if it is also lower than this x the tallest good 
 LOW_CONF = 0.60          # characters below this are flagged in the UI
 ALT_CONF = 0.05  # an unsure letter may be something else that is at least this probable
 DOUBLED = frozenset("꧈꧉꧊꧋.,:!?")  # printed twice now and then, but more often one mark read twice: always asked for
-SUNDA_SPACE_GAP = 0.35   # gap between chunks >= this * line height -> word space (Sunda only)
+WORD_SPACE_GAP = 0.35    # gap between chunks >= this * line height -> word space (scripts that have them)
 # cleanup: "focus" (crop to bright panel), "frame" (edge bars, page borders), "dots" (halftone background, specks),
 # "light" (uneven lighting)
 DEFAULT_PREP = ("focus", "frame", "dots", "light")
@@ -417,9 +418,7 @@ def canvas_to_crop(ocr: OCR, crop: np.ndarray):
 
 # letters that start a new place on the line (everything else is a mark on the letter before)
 def _is_base(ch: str) -> bool:
-    c = ord(ch) if ch else 0
-    return (0xA984 <= c <= 0xA9B2 or 0xA9C1 <= c <= 0xA9DF or 0x1B83 <= c <= 0x1BA0 or 0x1BAE <= c <= 0x1BAF
-            or 0x1BB0 <= c <= 0x1BBF or c < 0x1000)
+    return ch not in ALL_MARKS
 
 
 def _has_vowel(group: list) -> bool:
@@ -444,9 +443,9 @@ def text_cells(ocr: OCR, labels: list[str], xs: list[float], low: dict[int, list
         if ch in DOUBLED and chars[k - 1:k] == [ch] and chars[k - 2:k - 1] != [ch] and chars[k + 1:k + 2] != [ch]:
             alts = [*alts, ""]
         item = (lab, x, alts)
-        if lab in ("taling", "dirga_mure") and (not groups or _has_vowel(groups[-1])):
+        if lab in ocr.early and (not groups or _has_vowel(groups[-1])):
             pending.append(item)  # drawn before the next letter (normalize_jawa_label_order)
-        elif _is_base(ch) and not (groups and groups[-1][-1][0] == "pangkon") or not groups:
+        elif _is_base(ch) and not (groups and ocr.label_to_char.get(groups[-1][-1][0], "-") == RULES[ocr.script].stacker) or not groups:
             groups.append(pending + [item])
             pending = []
         else:
@@ -1178,7 +1177,7 @@ def clean_page(gray: np.ndarray, mode: str, prep: tuple[str, ...]
 
 
 def seam_has_space(ocr: OCR, line: np.ndarray, left: int, right: int) -> bool:
-    """Is there a word space between two chunks of a line (Sunda)? Cuts are placed in the widest
+    """Is there a word space between two chunks of a line (Sundanese)? Cuts are placed in the widest
     gaps, i.e. mostly word spaces, and once cut the model cannot see the space. Read the line
     again around the cut (3 line heights each side) and look for a space the model places
     between the two chunks' ink. eval/space_bench.py (80 long lines, 44 with letters right):
@@ -1190,7 +1189,7 @@ def seam_has_space(ocr: OCR, line: np.ndarray, left: int, right: int) -> bool:
     r = recognize(ocr, win, False)
     to_crop = canvas_to_crop(ocr, win)
     if r["steps"] is None or to_crop is None:
-        return right - left - 1 >= SUNDA_SPACE_GAP * h  # blank columns between the inks
+        return right - left - 1 >= WORD_SPACE_GAP * h  # blank columns between the inks
     margin = 0.15 * h
     return any(lab == "space" and left - margin <= a + to_crop(x) <= right + margin
                for lab, x in zip(r["labels"], r["steps"]))
@@ -1213,7 +1212,7 @@ def run_pipeline(gray: np.ndarray, script: str, set_key: str, mode: str, debug: 
             crop = line[:, cx0:cx1]
             r = recognize(ocr, crop, debug)
             ext = ink_extent(crop)
-            if script == "sunda" and prev_right is not None and ext is not None and labels_line \
+            if SCRIPTS[script].word_spaces and prev_right is not None and ext is not None and labels_line \
                     and labels_line[-1] != "space" and (not r["labels"] or r["labels"][0] != "space"):
                 nxt = cx0 + ext[0]
                 if seam_has_space(ocr, line, prev_right, nxt):
@@ -1391,7 +1390,7 @@ def read_page(gray: np.ndarray, script: str, scripts: list[str], set_key: str, m
     if script != "auto":
         return run_pipeline(gray, script, set_key, mode, debug, prep, only_aksara)
     page = clean_page(gray, mode, prep)
-    cands = [run_pipeline(gray, s, set_key, mode, debug, prep, only_aksara, page) for s in ("jawa", "sunda") if s in scripts]
+    cands = [run_pipeline(gray, s, set_key, mode, debug, prep, only_aksara, page) for s in SCRIPTS if s in scripts]
     res = max(cands, key=lambda r: r["conf"])
     res["auto"] = {r["script"]: r["conf"] for r in cands}
     if PER_LINE_SCRIPT and len(cands) == 2:

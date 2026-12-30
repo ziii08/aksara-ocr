@@ -11,12 +11,13 @@ import cv2
 
 from . import download, pipeline
 from .models import available_sets, default_set
+from .scripts import SCRIPTS
 
 
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="aksara-ocr", description="Read Javanese / Sundanese script in images.")
     ap.add_argument("images", nargs="*", help="image files (photo, screenshot, scan)")
-    ap.add_argument("--script", default="auto", choices=["auto", "jawa", "sunda"])
+    ap.add_argument("--script", default="auto", choices=["auto", *SCRIPTS])
     ap.add_argument("--set", default=None, help="model set (see --list-sets)")
     ap.add_argument("--all-text", action="store_true", help="keep lines that look like Latin/other text")
     ap.add_argument("--json", action="store_true", help="print the full result (lines, boxes, confidences) as JSON")

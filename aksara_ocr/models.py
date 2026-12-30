@@ -1,4 +1,4 @@
-"""Model sets: folders holding aksara_<script>_ocr.tflite + labels_<script>.json for one or both
+"""Model sets: folders holding aksara_<script>_ocr.tflite + labels_<script>.json for one or more
 scripts. They are looked up in $AKSARA_MODELS (os.pathsep-separated) or else <repo>/models/ (an
 installed package: the user cache, see data_home) and ./models.
 An optional info.json in a set folder gives {"label": "...", "default": true, "order": 0}.
@@ -11,9 +11,9 @@ from functools import lru_cache
 from pathlib import Path
 
 from .recognizer import OCR
+from .scripts import SCRIPTS
 
 ROOT = Path(__file__).resolve().parents[1]
-SCRIPTS = ("jawa", "sunda")
 _models: dict[tuple[str, str], OCR] = {}
 
 

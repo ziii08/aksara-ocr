@@ -12,15 +12,11 @@ from pathlib import Path
 import cv2
 import numpy as np
 
+from .scripts import SCRIPTS
+
 WEIGHTS = Path(__file__).with_name("script_filter.json")
 _cache: dict[Path, dict | None] = {}
 
-# labels that a misread Latin line produces far more often than real text
-ODD = {
-    "jawa": lambda l: l.startswith(("angka_", "pada_", "rerenggan", "piseleh")) or l.endswith("_murda") or "mahaprana" in l,
-    "sunda": lambda l: l.startswith(("digit_", "punct"))
-    or l in {"nga_qa", "nga_za", "nga_fa", "nga_va", "nga_xa", "nga_kha", "nga_sya", "avagraha", "space"},
-}
 NAMES = ["conf", "conf_min", "low60", "low90", "margin", "entropy", "per100", "odd", "comps", "comp_w", "top", "bottom", "fill"]
 
 
@@ -43,7 +39,7 @@ def features(script: str, canvas: np.ndarray, probs: np.ndarray, blank: int, lab
     q = max(1, len(band) // 4)
     stride = canvas.shape[1] // probs.shape[0]  # input pixels per model step (4 at 512 px / 128 steps)
     ent = -(probs * np.log(probs + 1e-9)).sum(axis=1)[cols[0] // stride: cols[-1] // stride + 1].mean()
-    odd = ODD[script]
+    odd = SCRIPTS[script].misread
     return np.array([
         conf.mean(), conf.min(), (conf < 0.6).mean(), (conf < 0.9).mean(), (top[:, -1] - top[:, -2]).mean(), ent,
         100 * len(keep) / width,                          # letters per 100 px of ink

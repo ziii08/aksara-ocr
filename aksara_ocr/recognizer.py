@@ -20,7 +20,8 @@ except ImportError:  # pragma: no cover
 from . import orthography
 from .measure import per_image
 from .metrics import clean
-from .orthography import canonical_sort_jawa, normalize_jawa_label_order
+from .orthography import normalize_jawa_label_order
+from .scripts import SCRIPTS
 
 
 # Segmentation of the Flutter test app (port of its Dart code), the "app" mode of eval/nusaaksara_eval.py.
@@ -199,6 +200,10 @@ class OCR:
         self.out = self.it.get_output_details()[0]
         _, self.h, self.w, _ = (int(x) for x in self.inp["shape"])
 
+    @property
+    def early(self) -> frozenset[str]:
+        return SCRIPTS[self.script].early
+
     def preprocess(self, gray: np.ndarray) -> np.ndarray:
         """Same as TFLiteOCR.preprocess_line in current_model_regression_eval.py."""
         return model_input(gray, self.h, self.w)
@@ -220,8 +225,8 @@ class OCR:
         """Can the text these labels spell be written (orthography.check)? prefix=True for a
         beginning of a line: a taling / dirga mure at its end still waits for its letter."""
         text = self.to_unicode(labels)
-        if prefix and self.script == "jawa":
-            text = text.rstrip(orthography.J_TALING + orthography.J_DIRGA_MURE)
+        if prefix and self.early:
+            text = text.rstrip("".join(self.label_to_char[l] for l in self.early))
         return orthography.is_valid(self.script, text)
 
     @cached_property
@@ -231,7 +236,7 @@ class OCR:
     def can_follow(self, labels: Sequence[str]) -> bool:
         """writable(labels, prefix=True) for labels of which all but the last are known to be writable: only
         the end of the line is looked at, from a letter on that nothing before it can change."""
-        if self.script == "jawa":
+        if self.early:
             # a taling is read before its letter and is not judged at the end of a line, so the letter before
             # the last one is checked again, and the part starts at a letter with no taling waiting for it
             start, letters = None, 0
@@ -241,10 +246,10 @@ class OCR:
                         break
                     letters += 1
                     start = k if letters > 1 else None
-                elif labels[k] in ("taling", "dirga_mure"):
+                elif labels[k] in self.early:
                     start = None
         else:
-            bases = orthography.BASES[self.script]
+            bases = orthography.RULES[self.script].bases
             start = next((k for k in range(len(labels) - 1, -1, -1) if self.label_to_char.get(labels[k], "") in bases), 0)
         end = tuple(labels[start or 0:])
         if end not in self._ends:
@@ -254,10 +259,9 @@ class OCR:
         return self._ends[end]
 
     def to_unicode(self, labels: list[str]) -> str:
-        if self.script == "jawa":
+        if self.early:
             labels = normalize_jawa_label_order(labels)
-        text = "".join(self.label_to_char.get(l, "") for l in labels)
-        return canonical_sort_jawa(text) if self.script == "jawa" else text
+        return orthography.spell(self.script, "".join(self.label_to_char.get(l, "") for l in labels))
 
     def run(self, gray: np.ndarray, mode: str) -> tuple[str, int, int]:
         if mode == "direct":

@@ -24,6 +24,7 @@ evaluators since V2.1; they stay unchanged so that scores remain comparable over
 """
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass, field
 
 # ----------------------------------------------------------------------------- Javanese
@@ -62,17 +63,12 @@ S_MARKS = S_MEDIALS | S_VOWEL_SIGNS | S_FINALS | {S_PAMAAEH, S_VIRAMA}
 S_RANK = {**{m: 1 for m in S_MEDIALS}, **{v: 2 for v in S_VOWEL_SIGNS}, S_PAMAAEH: 2, S_VIRAMA: 2,
           **{f: 3 for f in S_FINALS}}
 
-MARKS = {"jawa": J_MARKS, "sunda": S_MARKS}
-BASES = {"jawa": J_CONSONANTS | J_VOWELS, "sunda": S_CONSONANTS | S_VOWELS}
-RANKS = {"jawa": J_RANK, "sunda": S_RANK}
-
-
 @dataclass
 class Cluster:
     start: int                 # index of the base (or of the first mark when there is no base)
     base: str                  # "" when the marks have no letter
     marks: str = ""
-    after_pangkon: bool = False  # Javanese: a pasangan (consonant written below the one before)
+    after_pangkon: bool = False  # a consonant written below the one before (Javanese pasangan)
 
     @property
     def text(self) -> str:
@@ -93,19 +89,18 @@ class Issue:
 def clusters(script: str, text: str) -> list[Cluster | str]:
     """Split into clusters; characters that are neither bases nor marks (spaces, punctuation,
     digits, Latin) are returned as plain strings between them."""
-    bases, marks = BASES[script], MARKS[script]
+    rules = RULES[script]
     out: list[Cluster | str] = []
     for i, ch in enumerate(text):
-        if ch in marks:
+        if ch in rules.marks:
             last = out[-1] if out else None
-            if isinstance(last, Cluster) and not (last.marks.endswith(J_PANGKON) and script == "jawa"):
+            if isinstance(last, Cluster) and not rules.stacks_after(last.marks):
                 last.marks += ch
             else:  # nothing to attach to (start, after a space/digit, or after a pangkon)
                 out.append(Cluster(i, "", ch))
-        elif ch in bases:
+        elif ch in rules.bases:
             prev = out[-1] if out else None
-            after = script == "jawa" and isinstance(prev, Cluster) and prev.marks.endswith(J_PANGKON) \
-                and ch in J_CONSONANTS
+            after = isinstance(prev, Cluster) and rules.stacks_after(prev.marks) and ch in rules.stacked
             out.append(Cluster(i, ch, "", after))
         else:
             out.append(ch)
@@ -160,6 +155,25 @@ def _check_sunda(c: Cluster) -> list[Issue]:
     return issues
 
 
+@dataclass(frozen=True)
+class Rules:
+    bases: set[str]                          # letters that marks attach to
+    marks: set[str]
+    rank: dict[str, int]                     # encoding order of the marks inside a cluster
+    check: Callable[[Cluster], list[Issue]]  # what cannot be written on one letter
+    spell: Callable[[str], str] = str        # the one spelling used in readings and scores (see `spell`)
+    stacker: str = ""                        # the mark that puts the next letter below this one
+    stacked: set[str] = field(default_factory=set)  # letters that can stand there
+
+    def stacks_after(self, marks: str) -> bool:
+        return bool(self.stacker) and marks.endswith(self.stacker)
+
+
+def spell(script: str, text: str) -> str:
+    """`text` in the spelling that readings and scores use, where a script has more than one."""
+    return RULES[script].spell(text)
+
+
 def check(script: str, text: str) -> list[Issue]:
     """Sequences no font can draw without a dotted circle. Order of the marks is not checked here
     (see `misordered`): a wrong order is a spelling to normalise, not an impossible text."""
@@ -170,7 +184,7 @@ def check(script: str, text: str) -> list[Issue]:
         if not c.base:
             issues.append(Issue(c.start, "mark_without_letter", c.marks))
             continue
-        issues += _check_jawa(c) if script == "jawa" else _check_sunda(c)
+        issues += RULES[script].check(c)
     return issues
 
 
@@ -180,7 +194,7 @@ def is_valid(script: str, text: str) -> bool:
 
 def misordered(script: str, text: str) -> list[Issue]:
     """Clusters whose marks are not in encoding order (same look, different code points)."""
-    rank = RANKS[script]
+    rank = RULES[script].rank
     out = []
     for c in clusters(script, text):
         if isinstance(c, Cluster) and c.base:
@@ -199,7 +213,7 @@ def canonical_order(script: str, text: str) -> str:
     vowel sign(s) with tarung last, final, pangkon;  Sundanese  base, medials, vowel/pamaaeh, final.
     A stable sort, so marks of the same rank keep their order; text with nothing out of order is
     returned unchanged."""
-    rank = RANKS[script]
+    rank = RULES[script].rank
     out = []
     for c in clusters(script, text):
         if isinstance(c, Cluster):
@@ -283,6 +297,13 @@ def canonical_sort_jawa(text: str) -> str:
             res.append(ch)
             i += 1
     return "".join(res)
+
+
+RULES = {
+    "jawa": Rules(J_CONSONANTS | J_VOWELS, J_MARKS, J_RANK, _check_jawa, canonical_sort_jawa, J_PANGKON, J_CONSONANTS),
+    "sunda": Rules(S_CONSONANTS | S_VOWELS, S_MARKS, S_RANK, _check_sunda),
+}
+ALL_MARKS = frozenset().union(*(r.marks for r in RULES.values()))
 
 
 @dataclass
