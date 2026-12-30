@@ -29,7 +29,7 @@ def main() -> None:
     training_model.load_weights(weights)
     conv = tf.lite.TFLiteConverter.from_keras_model(inference_model)
     conv.target_spec.supported_ops = [tf.lite.OpsSet.TFLITE_BUILTINS]
-    if script == "jawa":
+    if script != "sunda":
         conv.optimizations = [tf.lite.Optimize.DEFAULT]
     blob = conv.convert()
     Path(out).parent.mkdir(parents=True, exist_ok=True)

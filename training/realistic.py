@@ -17,6 +17,7 @@ import cv2
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
+from aksara_ocr.orthography import ALL_MARKS, RULES
 from aksara_ocr.recognizer import ink_box, model_input
 
 CANVAS_H, CANVAS_W = 64, int(os.environ.get("IMG_WIDTH", 512))
@@ -74,15 +75,12 @@ def _font(path: str, size: int) -> ImageFont.FreeTypeFont:
 
 
 def _clusters(text: str) -> list[str]:
-    """Pieces that can be moved apart: a base letter with its marks and pasangan (Jawa),
-    a letter with its rarangken (Sunda), single punctuation marks, spaces."""
+    """Pieces that can be moved apart: a base letter with its marks and the letters stacked below it,
+    single punctuation marks, spaces."""
     out: list[str] = []
     for ch in text:
-        c = ord(ch)
         joins = bool(out) and out[-1] != " " and (
-            0xA980 <= c <= 0xA983 or 0xA9B3 <= c <= 0xA9C0  # Javanese signs
-            or (0xA984 <= c <= 0xA9B2 and out[-1][-1] == "\ua9c0")  # pasangan
-            or 0x1B80 <= c <= 0x1B82 or 0x1BA1 <= c <= 0x1BAD)  # Sundanese signs
+            ch in ALL_MARKS or any(r.stacks_after(out[-1]) and ch in r.stacked for r in RULES.values()))
         if joins:
             out[-1] += ch
         else:
