@@ -214,3 +214,31 @@ aksara lines kept 99% (Jawa) and 98-99% (Sunda). Compared with the V2.5 filter i
 The Javanese threshold (`--keep jawa=0.999`) was raised from 0.995 after both the synthetic lines (98.0% of the aksara
 kept, 99.0% after) and the NusaAksara report (90.92%, 91.01% after) had been seen, so that Javanese figure is not fully
 independent of the test set.
+
+## First Balinese model (not released)
+
+Bali v1: Javanese V3.0 weights, 120,000 rendered lines in six open fonts, no real scans. Synthetic lines: 99.56% / 91.3%,
+in the font it was not trained on 98.24% / 72.2%. NusaAksara, 445 lines of printed books, script given: **97.74% / 51.0%**,
+letters alone 97.95% / 56.9%.
+
+**Choosing between three scripts.** The Javanese and Balinese models are both sure of each other's text. The choice was
+made on rendered text and the Javanese development scans; NusaAksara was only reported, but it did show that the first
+version cost Sundanese letter charts, which led to the smaller weight for short text.
+
+| Right script chosen | confidence only | with letter order and letters read |
+|---|---:|---:|
+| Rendered text, three scripts | 925 / 1020 | **954 / 1020** |
+| Javanese development scans, whole lines | 145 / 150 | **149 / 150** |
+| the same, cut to a few letters | 124 / 149 | **129 / 149** |
+
+NusaAksara with script "auto" (chars / exact):
+
+| | models of two scripts | with the Balinese model |
+|---|---:|---:|
+| Javanese | 92.68% / 28.2% | 91.98% / 27.4% |
+| Sundanese | 96.39% / 60.5% | 96.28% / 59.3% |
+| Balinese | - | 97.38% / 47.9% |
+
+The Javanese loss is more than a change may cost (see "Accepting a new model"): 22 of 809 images are not read entirely as
+Javanese, mostly charts of single letters and some handwriting. A handicap for the Balinese model does not help: 0.01
+gains three Javanese texts and loses 42 of 340 Balinese ones. The Balinese model never saw Javanese in training.
