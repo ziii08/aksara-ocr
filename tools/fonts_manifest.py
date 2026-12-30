@@ -16,6 +16,9 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+from aksara_ocr.scripts import SCRIPTS  # noqa: E402
+
 FONTS = ROOT / "data" / "fonts"
 MANIFEST = FONTS / "manifest.json"
 
@@ -38,7 +41,7 @@ def name_record(path: Path, ids: tuple[int, ...]) -> str:
 def write(manifest: dict) -> None:
     old = {f["file"]: f for f in manifest.get("fonts", [])}
     fonts = []
-    for script in ("jawa", "sunda"):
+    for script in SCRIPTS:
         for path in sorted((FONTS / script).glob("*")):
             if path.suffix.lower() not in {".ttf", ".otf"} or path.name.startswith("legacy_"):  # made here
                 continue
@@ -60,7 +63,7 @@ def check(manifest: dict) -> int:
             missing.append(f)
         elif sha256(path) != f["sha256"]:
             bad.append(f["file"])
-    for script in ("jawa", "sunda"):
+    for script in SCRIPTS:
         have = sum(1 for f in manifest["fonts"] if f["file"].startswith(script + "/") and (FONTS / f["file"]).exists())
         total = sum(1 for f in manifest["fonts"] if f["file"].startswith(script + "/"))
         print(f"{script}: {have}/{total} fonts present")

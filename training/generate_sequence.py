@@ -51,6 +51,7 @@ PROJECT_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(PROJECT_ROOT))
 
 from aksara_ocr import orthography, scan_labels  # noqa: E402
+from aksara_ocr.scripts import SCRIPTS  # noqa: E402
 from aksara_ocr.vocab import ScriptVocab  # noqa: E402
 from training import realistic  # noqa: E402
 
@@ -112,7 +113,7 @@ def compatible_font_paths(script: str, font_paths: list[Path], labels: list[str]
     return compatible or font_paths
 
 
-FONTS_MAP = {script: script_fonts(script) for script in ("jawa", "sunda")}
+FONTS_MAP = {script: script_fonts(script) for script in SCRIPTS}
 
 CANVAS_W = int(os.environ.get("IMG_WIDTH", 512))  # must equal training/train.py IMG_WIDTH
 CANVAS_H = 64
@@ -1582,7 +1583,7 @@ def add_real_lines(script: str, split: str, output_dir: Path, pool) -> list[dict
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="Generate sequence datasets for OCR")
-    parser.add_argument("--script", type=str, required=True, choices=["jawa", "sunda"])
+    parser.add_argument("--script", type=str, required=True, choices=list(SCRIPTS))
     parser.add_argument("--train-samples", type=int, default=1000)
     parser.add_argument("--val-samples", type=int, default=250)
     parser.add_argument("--natural-ratio", type=float, default=0.5)

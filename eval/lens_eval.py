@@ -37,6 +37,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from aksara_ocr import pipeline  # noqa: E402
 from aksara_ocr.models import default_set  # noqa: E402
+from aksara_ocr.scripts import SCRIPTS  # noqa: E402
 from eval.common import DATA, OUT_ROOT, PRINTED, doc_of, nusaaksara, nusaaksara_group, score, summarize  # noqa: E402
 
 GROUP_ORDER = ("printed", "print", "print_bold", "handwritten", "chart")
@@ -64,7 +65,7 @@ def bootstrap(rows: list[dict], old: dict[str, dict], n: int = 2000, seed: int =
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--set", default=None, help="model set (default: the default set)")
-    ap.add_argument("--script", choices=["jawa", "sunda"], required=True)
+    ap.add_argument("--script", choices=list(SCRIPTS), required=True)
     ap.add_argument("--tag", required=True)
     ap.add_argument("--mode", default="auto")
     ap.add_argument("--all-text", action="store_true", help="script filter off")
