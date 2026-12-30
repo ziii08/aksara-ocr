@@ -12,6 +12,7 @@ import numpy as np
 FRAME_SHARE, FRAME_DEPTH, FRAME_ROUND, FRAME_LETTERS = 0.3, 0.06, 0.8, 5  # see frame()
 SMALL = 800  # pixels
 RULE = 6.0  # letter heights: ink this tall is no letter
+DUST = 0.1  # share of the ink, see letter_height()
 PICTURE_WIDE, PICTURE_RULES = 0.5, 0.05  # see upright_rules()
 STRIPS, BANDS = 14, 7  # see bend()
 BEND_GAIN, BEND_LEAST, BEND_AGREED = 1.15, 0.35, 0.85  # sharper rows, letter heights, share of the strips
@@ -97,7 +98,11 @@ def letter_height(parts: np.ndarray, h: int) -> float:
     """Height of the shape that holds the middle pixel of the ink, by height: dust has little ink, however
     much of it there is. parts: OpenCV's stats of the connected pieces of ink, h: height of the page."""
     st = parts[1:]
-    st = st[st[:, cv2.CC_STAT_HEIGHT] < h / 6]  # frames, rules, pictures
+    tall = st[:, cv2.CC_STAT_HEIGHT]
+    small = tall < h / 6  # not frames, rules, pictures
+    if st[small, cv2.CC_STAT_AREA].sum() < DUST * st[:, cv2.CC_STAT_AREA].sum():
+        small = tall < 0.9 * h  # next to no other ink: a word in large letters, with some dust around it
+    st = st[small]
     if not len(st):
         return 0.0
     st = st[np.argsort(st[:, cv2.CC_STAT_HEIGHT])]
