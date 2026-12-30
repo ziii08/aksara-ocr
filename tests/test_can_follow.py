@@ -4,10 +4,11 @@ import random
 import pytest
 
 from aksara_ocr.recognizer import OCR
+from aksara_ocr.scripts import SCRIPTS
 from aksara_ocr.vocab import ScriptVocab
 
 
-@pytest.mark.parametrize("script", ["jawa", "sunda"])
+@pytest.mark.parametrize("script", SCRIPTS)
 def test_same_answer_as_the_whole_line(script):
     vocab = ScriptVocab(script)
     ocr = OCR.__new__(OCR)  # the rules only: no model file needed

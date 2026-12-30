@@ -1684,6 +1684,8 @@ def ocr_image(gray: np.ndarray, script: str = "auto", set_key: str | None = None
     scripts = available_sets_map().get(set_key, [])
     if not scripts:
         raise ValueError(f"model set {set_key!r} not found (see models/README.md)")
+    if script != "auto" and script not in scripts:
+        raise ValueError(f"model set {set_key!r} has no {script} model (it has {', '.join(scripts)})")
     ox = oy = 0
     if crop:  # crop at full resolution before any downscale: a small paragraph in a 4000 px
         ox, oy = max(0, int(crop["x"])), max(0, int(crop["y"]))  # photo keeps all its detail

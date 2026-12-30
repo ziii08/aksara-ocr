@@ -7,6 +7,8 @@ class changes the model output layout (see training/train.py load_weights_tolera
 
 from __future__ import annotations
 
+import unicodedata
+
 # Javanese Unicode Script Map
 JAWA_CHARS: dict[str, str] = {
     # Consonants (Nglegena)
@@ -137,8 +139,40 @@ SUNDA_CHARS: dict[str, str] = {
     ")": "punct_paren_right",
 }
 
+# Balinese Unicode Script Map. Labels are the Unicode names. Characters that Unicode defines as a pair (taling
+# tedung = taling + tedung) are two labels, because they are two separate strokes (see text_to_labels).
+BALI_CHARS: dict[str, str] = {
+    # Independent vowels (the long ones are these plus tedung)
+    "\u1B05": "aksara_akara", "\u1B07": "aksara_ikara", "\u1B09": "aksara_ukara", "\u1B0B": "aksara_ra_repa",
+    "\u1B0D": "aksara_la_lenga", "\u1B0F": "aksara_ekara", "\u1B10": "aksara_aikara", "\u1B11": "aksara_okara",
+    # Consonants
+    "\u1B13": "aksara_ka", "\u1B14": "aksara_ka_mahaprana", "\u1B15": "aksara_ga", "\u1B16": "aksara_ga_gora",
+    "\u1B17": "aksara_nga", "\u1B18": "aksara_ca", "\u1B19": "aksara_ca_laca", "\u1B1A": "aksara_ja",
+    "\u1B1B": "aksara_ja_jera", "\u1B1C": "aksara_nya", "\u1B1D": "aksara_ta_latik",
+    "\u1B1E": "aksara_ta_murda_mahaprana", "\u1B1F": "aksara_da_murda_alpaprana",
+    "\u1B20": "aksara_da_murda_mahaprana", "\u1B21": "aksara_na_rambat", "\u1B22": "aksara_ta",
+    "\u1B23": "aksara_ta_tawa", "\u1B24": "aksara_da", "\u1B25": "aksara_da_madu", "\u1B26": "aksara_na",
+    "\u1B27": "aksara_pa", "\u1B28": "aksara_pa_kapal", "\u1B29": "aksara_ba", "\u1B2A": "aksara_ba_kembang",
+    "\u1B2B": "aksara_ma", "\u1B2C": "aksara_ya", "\u1B2D": "aksara_ra", "\u1B2E": "aksara_la",
+    "\u1B2F": "aksara_wa", "\u1B30": "aksara_sa_saga", "\u1B31": "aksara_sa_sapa", "\u1B32": "aksara_sa",
+    "\u1B33": "aksara_ha",
+    # Vowel signs, and the adeg-adeg that removes the vowel or stacks the next letter
+    "\u1B35": "tedung", "\u1B36": "ulu", "\u1B37": "ulu_sari", "\u1B38": "suku", "\u1B39": "suku_ilut",
+    "\u1B3A": "ra_repa", "\u1B3C": "la_lenga", "\u1B3E": "taling", "\u1B3F": "taling_repa", "\u1B42": "pepet",
+    "\u1B44": "adeg_adeg",
+    # Finals
+    "\u1B00": "ulu_ricem", "\u1B01": "ulu_candra", "\u1B02": "cecek", "\u1B03": "surang", "\u1B04": "bisah",
+    # Digits
+    "\u1B50": "digit_zero", "\u1B51": "digit_one", "\u1B52": "digit_two", "\u1B53": "digit_three",
+    "\u1B54": "digit_four", "\u1B55": "digit_five", "\u1B56": "digit_six", "\u1B57": "digit_seven",
+    "\u1B58": "digit_eight", "\u1B59": "digit_nine",
+    # Punctuation
+    "\u1B5A": "panti", "\u1B5B": "pamada", "\u1B5C": "windu", "\u1B5D": "carik_pamungkah",
+    "\u1B5E": "carik_siki", "\u1B5F": "carik_pareren", "\u1B60": "pameneng",
+}
+
 # script -> its characters (see scripts.py for everything else about a script)
-CHARS = {"jawa": JAWA_CHARS, "sunda": SUNDA_CHARS}
+CHARS = {"jawa": JAWA_CHARS, "sunda": SUNDA_CHARS, "bali": BALI_CHARS}
 
 
 class ScriptVocab:
@@ -166,6 +200,8 @@ class ScriptVocab:
         space class) are skipped, so the result is exactly what a perfect model
         could emit for this image.
         """
+        if self.script_type == "bali":
+            text = unicodedata.normalize("NFD", text)
         return [self.char_to_label[ch] for ch in text if ch in self.char_to_label]
 
     def encode_string(self, text_list: list[str]) -> list[int]:
