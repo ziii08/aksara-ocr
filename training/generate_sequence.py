@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Generate the line-image dataset for the Javanese and Sundanese CRNN OCR models.
+Generate the line-image dataset for the CRNN OCR models.
 
     python training/generate_sequence.py --script jawa --train-samples 1000 --val-samples 200
 
@@ -103,11 +103,11 @@ def script_fonts(script: str) -> list[Path]:
     """Fonts in data/fonts/<script>/ (committed open fonts + local ones from data/fonts/manifest.json)."""
     folder = FONTS_DIR / script
     return sorted(p for p in folder.glob("*") if p.suffix.lower() in {".ttf", ".otf"}
-                  and p.name not in EXCLUDED_FONT_NAMES[script])
+                  and p.name not in EXCLUDED_FONT_NAMES.get(script, set()))
 
 
 def compatible_font_paths(script: str, font_paths: list[Path], labels: list[str]) -> list[Path]:
-    unsupported = FONT_UNSUPPORTED_LABELS[script]
+    unsupported = FONT_UNSUPPORTED_LABELS.get(script, {})
     label_set = set(labels)
     compatible = [path for path in font_paths if not (unsupported.get(path.name, set()) & label_set)]
     return compatible or font_paths
@@ -193,6 +193,9 @@ def _font_hash(path_str: str) -> str:
 LEGACY_PREFIX = "legacy_"
 VARIANT_PREFIX = "variant_zja_"  # tools/make_font_variants.py: the same font with the other shape of ja
 LEGACY_HELD_OUT = {"legacy_GEKA.ttf", "legacy_Genk-Kobra_JeJe_Rev.ttf", "legacy_Java_Genk-Kobra_Rev.ttf", "legacy_Ngalagena.ttf"}
+# Balinese has seven fonts, so the unseen one is named: the last by name (Vimala) has the letter shapes of
+# printed books and is needed for training.
+BALI_HELD_OUT = {"PustakaBali.ttf"}
 
 
 def font_split(font_paths: list[Path], split: str) -> list[Path]:
@@ -201,6 +204,8 @@ def font_split(font_paths: list[Path], split: str) -> list[Path]:
     count once: nyk_Ngayogyan_New_Italic.ttf (held out) is the same file as the trained
     "nyk Ngayogyan New Italic.ttf", so it is dropped from the unseen set (it inflated unseen
     exact match 39.8 -> 48.0%, Codex review B6), and a duplicate is not trained twice as often."""
+    if any(p.name in BALI_HELD_OUT for p in font_paths):
+        return [p for p in font_paths if (p.name in BALI_HELD_OUT) == (split == "val")]
     variants = {p.name.removeprefix(VARIANT_PREFIX): p for p in font_paths if p.name.startswith(VARIANT_PREFIX)}
     if variants:  # a variant goes where its original goes
         chosen = font_split([p for p in font_paths if not p.name.startswith(VARIANT_PREFIX)], split)
@@ -465,13 +470,18 @@ def _ink(path_str: str, text: str) -> tuple[int, tuple | None]:
     return int(np.count_nonzero(np.asarray(img))), img.getbbox()
 
 
+def _carrier(ch: str) -> str:
+    """The letter ka of the script of `ch`, to draw a mark on."""
+    return next(ka for ka, last in (("\u1B13", 0x1B7F), ("\u1B8A", 0x1BBF), ("\uA98F", 0xA9DF)) if ord(ch) <= last)
+
+
 @cache
 def font_draws(path_str: str, ch: str) -> bool:
     """True if the font visibly draws `ch`. Marks are tested attached to a base
     letter (some fonts draw cecak only on a base); ARDemakbeta, for example,
     has a cmap entry for panyangga but draws nothing for it."""
     if unicodedata.category(ch) in ("Mn", "Mc"):
-        base = "\uA98F" if 0xA980 <= ord(ch) <= 0xA9DF else "\u1B8A"
+        base = _carrier(ch)
         return _ink(path_str, base + ch)[0] > _ink(path_str, base)[0] + 8
     return _ink(path_str, ch)[0] > 8
 
@@ -594,7 +604,7 @@ def _glyph(path_str: str, ch: str) -> np.ndarray:
     """Ink of `ch` alone; a vowel sign is drawn on a base letter and the base's ink removed (else
     the base dominates the comparison and every pair of marks looks alike)."""
     if unicodedata.category(ch) in ("Mn", "Mc"):
-        base = "\uA98F" if 0xA980 <= ord(ch) <= 0xA9DF else "\u1B8A"
+        base = _carrier(ch)
         font = ImageFont.truetype(path_str, 56)
 
         def render(text: str) -> np.ndarray:
@@ -626,9 +636,10 @@ def font_has_letter(path_str: str, ch: str) -> bool:
     """False if the font answers `ch` with a placeholder: its .notdef glyph (an empty or crossed
     box) or one shape shared by unrelated letters. A cmap entry does not prove that a letter
     is there: many free Javanese fonts are keyboard hacks that put the shapes on Latin keys."""
-    probes = "\uA98F\uA9A9\uA9B1\uA9B2" if 0xA980 <= ord(ch) <= 0xA9DF else "\u1B8A\u1B99\u1B9E\u1BA0"
     if unicodedata.category(ch) != "Lo":
         return True
+    probes = {"\uA98F": "\uA98F\uA9A9\uA9B1\uA9B2", "\u1B8A": "\u1B8A\u1B99\u1B9E\u1BA0",
+              "\u1B13": "\u1B13\u1B2B\u1B32\u1B33"}[_carrier(ch)]
     shape, missing = _ink_mask(path_str, ch), _ink_mask(path_str, "\u0378")  # never assigned
     if shape.shape == missing.shape and np.array_equal(shape, missing):
         return False
@@ -688,20 +699,20 @@ def strip_latin_punctuation(text: str) -> str:
     return " ".join(kept.split())
 
 
-def _jawa_syllable_starts(text: str) -> list[int]:
-    """Indices where a Javanese cluster starts: a base letter not stacked as a
-    pasangan (i.e. not preceded by pangkon U+A9C0), or a pada/punctuation mark."""
+def syllable_starts(text: str) -> list[int]:
+    """Indices where a cluster starts in Javanese or Balinese: a base letter that is not stacked below the
+    one before (i.e. not preceded by pangkon / adeg-adeg), or a punctuation mark."""
     starts = []
     for i, ch in enumerate(text):
         code = ord(ch)
-        is_base = 0xA984 <= code <= 0xA9B2 or 0xA9D0 <= code <= 0xA9D9
-        is_pada = 0xA9C1 <= code <= 0xA9CF
-        if (is_base and (i == 0 or text[i - 1] != "\uA9C0")) or is_pada:
+        is_base = 0xA984 <= code <= 0xA9B2 or 0xA9D0 <= code <= 0xA9D9 or 0x1B05 <= code <= 0x1B33
+        is_pada = 0xA9C1 <= code <= 0xA9CF or 0x1B50 <= code <= 0x1B60
+        if (is_base and (i == 0 or text[i - 1] not in "\uA9C0\u1B44")) or is_pada:
             starts.append(i)
     return starts
 
 
-def crop_continuous_jawa(text: str, min_len: int = 10, max_len: int = 40) -> str:
+def crop_continuous(text: str, min_len: int = 10, max_len: int = 40) -> str:
     """Random window of a no-space line, cut on cluster boundaries.
 
     The app splits long lines into chunks before recognition, so the model never
@@ -711,7 +722,7 @@ def crop_continuous_jawa(text: str, min_len: int = 10, max_len: int = 40) -> str
         return text
     if min_len >= len(text):
         return text
-    starts = _jawa_syllable_starts(text)
+    starts = syllable_starts(text)
     if len(starts) < 3:
         return text
     target = random.randint(min_len, max_len)
@@ -764,6 +775,12 @@ def _vary_sunda_spelling(text: str) -> str:
     )
 
 
+def _vary_bali_spelling(text: str) -> str:
+    """The corpus has five ulu for every pepet, and the two differ in one small stroke: without this the
+    model would read a doubtful one as ulu from habit."""
+    return "".join("\u1B42" if ch == "\u1B36" and random.random() < 0.15 else ch for ch in text)
+
+
 def vary_spelling(script: str, text: str) -> str:
     """Swap letters the corpus can never contain into a corpus line.
 
@@ -774,7 +791,7 @@ def vary_spelling(script: str, text: str) -> str:
     """
     if random.random() >= SPELLING_VARIATION_RATIO:
         return text
-    return _vary_jawa_spelling(text) if script == "jawa" else _vary_sunda_spelling(text)
+    return {"jawa": _vary_jawa_spelling, "sunda": _vary_sunda_spelling, "bali": _vary_bali_spelling}[script](text)
 
 
 # Loan letters: near copies of common ones (ᮟ/ᮞ, ᮐ/ᮏ, ᮖ/ᮕ) and about 0.3 per 1000 characters in
@@ -797,6 +814,8 @@ MINIMAL_PAIRS = {
              "\uA9B6": "\uA9BC", "\uA9BC": "\uA9B6"},  # wulu ꦶ, pepet ꦼ
     "sunda": {"\u1BA9": "\u1BA8", "\u1BA8": "\u1BA9",  # ᮩ ᮨ
               "\u1B95": "\u1B96"},                     # ᮕ -> ᮖ (pa read as fa)
+    "bali": {"\u1B36": "\u1B42", "\u1B42": "\u1B36",   # ulu ᬶ, pepet ᭂ (alike in form; no model yet to learn from)
+             "\u1B02": "\u1B03", "\u1B03": "\u1B02"},  # cecek ᬂ, surang ᬃ
 }
 
 
@@ -815,13 +834,55 @@ def swap_minimal_pair(script: str, text: str) -> str:
 
 def crop_wikisource(script: str, text: str) -> str:
     """A piece as long as a real line (NusaAksara: 1-60 characters, median 29 Jawa / 10 Sunda)."""
-    if script == "jawa":
+    if not SCRIPTS[script].word_spaces:
         lo = random.choice([2, 8, 20, 30])
-        return crop_continuous_jawa(text, lo, random.randint(lo + 4, 58)) if len(text) > lo + 4 else text
+        text = crop_continuous(text, lo, random.randint(lo + 4, 58)) if len(text) > lo + 4 else text
+        # (Javanese Wikisource is modern print already; only the palm-leaf text is varied)
+        return swap_minimal_pair(script, vary_spelling(script, text)) if script == "bali" else text
     words = text.split()
     n = random.choice([1, 2, 3, 5, 7, 9, 11])
     at = random.randint(0, max(0, len(words) - n))
     return swap_minimal_pair(script, vary_spelling(script, " ".join(words[at: at + n])))
+
+
+BALI_COMMON = "\u1B13\u1B15\u1B17\u1B18\u1B1A\u1B1C\u1B22\u1B24\u1B26\u1B27\u1B29\u1B2B\u1B2C\u1B2D\u1B2E\u1B2F\u1B32\u1B33"
+BALI_LOAN = "\u1B14\u1B16\u1B19\u1B1B\u1B1D\u1B1E\u1B1F\u1B20\u1B21\u1B23\u1B25\u1B28\u1B2A\u1B30\u1B31"  # Sanskrit letters
+BALI_VOWEL_LETTERS = "\u1B05\u1B07\u1B09\u1B0B\u1B0D\u1B0F\u1B10\u1B11"
+BALI_VOWEL_SIGNS = ("\u1B36", "\u1B38", "\u1B3E", "\u1B42", "\u1B35", "\u1B3E\u1B35", "\u1B37", "\u1B39", "\u1B3A", "\u1B3C",
+                    "\u1B3F", "\u1B3F\u1B35", "\u1B42\u1B35")
+
+
+def random_bali_words(loan_share: float) -> list[str]:
+    """Random syllables, so that letters, stacks and digits the corpus hardly has are seen too."""
+    def letter() -> str:
+        return random.choice(BALI_LOAN if random.random() < loan_share else BALI_COMMON)
+
+    words = []
+    for _ in range(random.randint(1, 6)):
+        roll, word = random.random(), ""
+        if roll < 0.15:
+            word = "".join(chr(0x1B50 + random.randrange(10)) for _ in range(random.randint(1, 4)))
+            # ᭒ ᭓ ᭖ look exactly like the letters ᬍ ᬑ ᬏ: only what stands around them tells which it is
+            word = random.choice(["", "\u1B5E"]) + word + "\u1B5E"
+        else:
+            for _ in range(random.randint(1, 4)):
+                if random.random() < 0.1:
+                    word += random.choice(BALI_VOWEL_LETTERS) + random.choice(["", "", "\u1B35"])
+                else:
+                    word += letter()
+                    while random.random() < 0.3 and word[-3:-2] != "\u1B44":  # at most three letters high
+                        word += "\u1B44" + letter()
+                    if random.random() < 0.6:
+                        word += random.choices(BALI_VOWEL_SIGNS, weights=[8, 8, 6, 6, 4, 4, 3, 3, 3, 2, 2, 1, 1])[0]
+                    elif random.random() < 0.15:
+                        word += "\u1B44"
+                        break
+                if random.random() < 0.25:
+                    word += random.choices("\u1B02\u1B03\u1B04\u1B01\u1B00", weights=[8, 6, 6, 2, 1])[0]
+            if random.random() < 0.15:
+                word += random.choices("\u1B5E\u1B5F\u1B5A\u1B5B\u1B5C\u1B5D\u1B60", weights=[6, 4, 1, 1, 2, 1, 2])[0]
+        words.append(word)
+    return words
 
 
 def compose_line(script: str, vocab: ScriptVocab, word_texts: list[str], natural: dict | None) -> str:
@@ -833,13 +894,15 @@ def compose_line(script: str, vocab: ScriptVocab, word_texts: list[str], natural
         if script == "jawa":
             continuous = natural.get("unicode_continuous")
             if continuous and random.random() < CONTINUOUS_RATIO:
-                return swap_minimal_pair(script, vary_spelling(script, crop_continuous_jawa(continuous)))
+                return swap_minimal_pair(script, vary_spelling(script, crop_continuous(continuous)))
             return swap_minimal_pair(script, vary_spelling(script, natural["unicode"]))
         raw = natural.get("unicode_raw") or natural["unicode"]
         kept = "".join(ch for ch in raw if ch in vocab.char_to_label or ch.isspace())
         return swap_minimal_pair(script, vary_spelling(script, " ".join(kept.split())))
     if script == "jawa":
         return ("" if random.random() < CONTINUOUS_RATIO else " ").join(word_texts)
+    if script == "bali":
+        return "".join(word_texts)
     punctuation = [p for p in SYNTH_PUNCTUATION if p in vocab.char_to_label]
     words = []
     for w in word_texts:
@@ -1053,7 +1116,7 @@ def generate_samples(
         # their base letter, so images silently stop matching their labels.
         raise RuntimeError(
             "Pillow was built without Raqm (libraqm + FriBiDi + HarfBuzz); "
-            "Javanese/Sundanese text cannot be shaped. Install a Pillow wheel with "
+            "the text cannot be shaped. Install a Pillow wheel with "
             "Raqm support or the system libraries before generating data."
         )
 
@@ -1070,7 +1133,7 @@ def generate_samples(
     metadata = []
     natural_records = load_natural_corpus(script, split)
     wikisource_records = load_wikisource(script, split)
-    if natural_ratio > 0.0 and not natural_records:
+    if natural_ratio > 0.0 and not natural_records and not wikisource_records:
         raise RuntimeError(
             f"Natural corpus is missing for split '{split}' at {corpus_dir(script)}"
         )
@@ -1098,7 +1161,8 @@ def generate_samples(
 
             if sample_profile == "natural":
                 natural = random.choice(
-                    wikisource_records if wikisource_records and random.random() < WIKISOURCE_RATIO else natural_records)
+                    wikisource_records if not natural_records
+                    or wikisource_records and random.random() < WIKISOURCE_RATIO else natural_records)
                 chosen_labels = list(natural["labels"])
                 word_texts = natural["unicode"].split()
                 word_label_counts = [
@@ -1106,6 +1170,8 @@ def generate_samples(
                     for word in word_texts
                 ]
                 sample_source = natural.get("source", "natural")
+            elif script == "bali":
+                word_texts = random_bali_words(0.4 if sample_profile == "hard_negative" else 0.15)
             elif script == "jawa":
                 # Keep a small targeted slice; natural corpus is the primary language source.
                 if sample_profile != "hard_negative" and random.random() < 0.10:
@@ -1485,7 +1551,7 @@ def generate_samples(
                 if random.random() < 0.8:
                     angle = random.uniform(-4.0, 4.0)
                     img_np = rotate_image(img_np, angle)
-                img_np = add_noise(img_np, lowres=script == "jawa")
+                img_np = add_noise(img_np, lowres=script != "sunda")
             else:
                 if random.random() < 0.35:
                     angle = random.uniform(-2.0, 2.0)

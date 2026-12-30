@@ -275,7 +275,7 @@ conv.target_spec.supported_ops = [tf.lite.OpsSet.TFLITE_BUILTINS]
 QUANTIZE
 open({str(out)!r}, 'wb').write(conv.convert())
 """
-    code = code.replace("QUANTIZE", "conv.optimizations = [tf.lite.Optimize.DEFAULT]" if script == "jawa" else "")
+    code = code.replace("QUANTIZE", "conv.optimizations = [tf.lite.Optimize.DEFAULT]" if script != "sunda" else "")
     env = dict(os.environ, CUDA_VISIBLE_DEVICES="", TF_CPP_MIN_LOG_LEVEL="2")
     subprocess.run([sys.executable, "-c", code], env=env, check=True)
     print(f"TFLite: {out} ({out.stat().st_size / 1024:.0f} KB)", flush=True)

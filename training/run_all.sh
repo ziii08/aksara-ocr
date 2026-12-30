@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Generate a dataset and train one script's model.
 #
-#   training/run_all.sh jawa          # or: sunda
+#   training/run_all.sh jawa          # or: sunda, bali
 #
 # Outputs: data/dataset/<script>/ (images, git-ignored) and checkpoints/<script>/ (weights,
 # training_log.csv, labels.json, aksara_crnn.tflite). Nothing outside this repository is touched.
@@ -10,8 +10,8 @@
 set -euo pipefail
 
 SCRIPT="${1:-${SCRIPT:-}}"
-if [ "$SCRIPT" != "jawa" ] && [ "$SCRIPT" != "sunda" ]; then
-    echo "usage: $0 jawa|sunda" >&2
+if [[ ! "$SCRIPT" =~ ^(jawa|sunda|bali)$ ]]; then
+    echo "usage: $0 jawa|sunda|bali" >&2
     exit 2
 fi
 REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"

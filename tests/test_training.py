@@ -6,12 +6,13 @@ import pytest
 
 tf = pytest.importorskip("tensorflow")
 
+from aksara_ocr.scripts import SCRIPTS  # noqa: E402
 from aksara_ocr.vocab import ScriptVocab  # noqa: E402
 from training import train  # noqa: E402
 from training.architecture import RNN_HEADS, create_model  # noqa: E402
 
 
-@pytest.mark.parametrize("script", ["jawa", "sunda"])
+@pytest.mark.parametrize("script", SCRIPTS)
 def test_heads_and_output_shape(script):
     v = ScriptVocab(script)
     model, inference, base = create_model(v.num_classes, 512, 64, script)

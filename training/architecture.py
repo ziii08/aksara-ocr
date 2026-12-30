@@ -4,7 +4,7 @@ Incorporates a custom OCRModel subclass for training with CTC Loss.
 
 - Input: 64 px high line image, 512 px wide by default (any multiple of 4)
 - 6 CNN blocks, horizontal stride 4 -> width/4 output timesteps (128 at 512 px)
-- Recurrent head per script (RNN_HEADS): Jawa Dense 512 + 2x BiLSTM(256), Sunda Dense 256 + 1x BiLSTM(128)
+- Recurrent head per script (RNN_HEADS): Jawa and Bali Dense 512 + 2x BiLSTM(256), Sunda Dense 256 + 1x BiLSTM(128)
 """
 
 from __future__ import annotations
@@ -15,6 +15,7 @@ from tensorflow.keras import layers
 
 RNN_HEADS = {
     "jawa": {"dense": 512, "lstm": 256, "lstm_layers": 2, "lstm_dropout": True},
+    "bali": {"dense": 512, "lstm": 256, "lstm_layers": 2, "lstm_dropout": True},
     "sunda": {"dense": 256, "lstm": 128, "lstm_layers": 1, "lstm_dropout": False},
 }
 
@@ -111,7 +112,7 @@ def create_model(
     img_height : int
         Height of input line images (default 64).
     script : str
-        "jawa" or "sunda": selects the recurrent head (RNN_HEADS).
+        selects the recurrent head (RNN_HEADS).
 
     Returns
     -------
