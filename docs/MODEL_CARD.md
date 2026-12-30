@@ -26,7 +26,8 @@ finds the lines on a photo, screenshot or scan, cleans the page and decides betw
 - Fonts: 35 Javanese fonts and 18 Sundanese ones (some of both converted from Latin key positions,
   `tools/convert_legacy_fonts.py`) plus copies of ten of these with the other printed shape of ja
   (`tools/make_font_variants.py`), about 20% of them held out for validation (data/fonts/README.md). Only 10 are
-  redistributable; the others were used locally.
+  redistributable; the others were used locally, five of the Sundanese ones with the written permission of their author,
+  Rizal Budi Leksono.
 - Jawa scans: 48,289 lines, a fifth of their labels corrected automatically (`tools/clean_labels.py`), from public-domain books (Wikimedia Commons) with Wikisource
   transcriptions; 4 more books for validation (data/jawa/real_lines/README.md).
 - Not used for training: NusaAksara, user photos.

@@ -26,6 +26,10 @@ their authors.
 
 ## The other fonts
 
+**With thanks to Rizal Budi Leksono**, who gave written permission (30 December 2026) to use Carangcang Tihang,
+Carangcang Tihang Kuna, Caringin, Gede Pangrango and Hanjuang to develop these OCR models. The permission is for this
+project; the font files are not in this repository, so ask the author before you use them.
+
 The released models were also trained with 30 more fonts whose licenses do not allow us to
 share them (all rights reserved, freeware without a redistribution grant, CC BY-NC-ND).
 [`manifest.json`](manifest.json) lists every font with its SHA-256, the copyright and license

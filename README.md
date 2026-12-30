@@ -130,5 +130,5 @@ CC BY-SA. The NusaAksara test set (non-commercial) is used for evaluation only a
 ## Acknowledgements
 
 [NusaX](https://github.com/IndoNLP/nusax), the contributors of Javanese and Sundanese Wikisource,
-Wikimedia Commons, the authors of the fonts listed in [data/fonts/README.md](https://github.com/ziii08/aksara-ocr/blob/main/data/fonts/README.md),
+Wikimedia Commons, Rizal Budi Leksono for permission to train with five Sundanese fonts, the authors of the fonts listed in [data/fonts/README.md](https://github.com/ziii08/aksara-ocr/blob/main/data/fonts/README.md),
 and [NusaAksara](https://huggingface.co/datasets/NusaAksara/NusaAksara) for an honest test set.
