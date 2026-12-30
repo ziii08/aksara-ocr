@@ -28,16 +28,22 @@ def ctc_loss(labels: tf.Tensor, label_length: tf.Tensor, logits: tf.Tensor) -> t
     it uses the native op / cuDNN (9 ms) and returns the same loss and gradient.
     """
     lengths = tf.reshape(tf.cast(label_length, tf.int32), [-1])
-    sparse = tf.RaggedTensor.from_tensor(tf.cast(labels, tf.int32), lengths=lengths).to_sparse()
+    logits = tf.cast(logits, tf.float32)
+    # The native op refuses a line without labels (text in another script: read nothing). Its loss is that of
+    # the only path left, blank at every step; the op gets one made-up label for it and that result is dropped.
+    empty = tf.equal(lengths, 0)
+    sparse = tf.RaggedTensor.from_tensor(tf.cast(labels, tf.int32), lengths=tf.maximum(lengths, 1)).to_sparse()
     shape = tf.shape(logits)
-    return tf.nn.ctc_loss(
+    loss = tf.nn.ctc_loss(
         labels=tf.cast(sparse, tf.int32),
-        logits=tf.cast(logits, tf.float32),
+        logits=logits,
         label_length=None,
         logit_length=tf.fill([shape[0]], shape[1]),
         logits_time_major=False,
         blank_index=int(logits.shape[2]) - 1,
     )
+    nothing = -tf.reduce_sum(tf.nn.log_softmax(logits)[:, :, -1], axis=1)
+    return tf.where(empty, nothing, loss)
 
 
 class OCRModel(keras.Model):
