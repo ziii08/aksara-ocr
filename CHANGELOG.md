@@ -6,6 +6,10 @@ versions follow [Semantic Versioning](https://semver.org/) for the code and the 
 
 ## [Unreleased]
 
+### Added
+- `generate_sequence.py --other-samples`: lines in the other scripts that a model should read nothing in, and
+  `eval/script_choice.py`, which measures how often script "auto" picks the right model.
+
 ### Changed
 - Script "auto" also asks whether the letters follow each other as in real text (`aksara_ocr/letter_order.py`), and a
   model that read one letter surely no longer beats one that read the whole word. Javanese and Balinese models are both
