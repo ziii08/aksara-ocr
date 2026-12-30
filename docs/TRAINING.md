@@ -36,6 +36,11 @@ usual misreading (`MINIMAL_PAIR_RATIO`). `RESTYLE_RATIO` (off) redraws lines as 
 typeface; a short comparison showed no gain (docs/EVALUATION.md). 20% of the fonts are held out for validation
 (`font_split`), so validation measures unseen typefaces.
 
+`--other-samples N` adds N lines in each other script with empty labels, so that the model reads nothing in a related
+script instead of guessing (Javanese and Balinese share many shapes). `other_read` in the training log is the share of
+such validation lines in which it still reads something. `python eval/script_choice.py` measures what it is for: whether
+script "auto" picks the right model.
+
 Every line passes `aksara_ocr.orthography.check` before it is used: text that no font can draw
 without a dotted circle (typos in sources, a pamaéh after a vowel) is skipped. Check a dataset
 with `python tools/lint_labels.py --dataset data/dataset/jawa --script jawa`.

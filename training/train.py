@@ -61,6 +61,7 @@ class CerCallback(keras.callbacks.Callback):
         super().__init__()
         self.val_ds, self.vocab = val_ds, vocab
         self.scan = np.array([s.get("profile") == "real" for s in samples])
+        self.other = np.array([s.get("profile") == "other_script" for s in samples])
         self.truth = [vocab.encode_string(s["labels"]) for s in samples]
 
     def on_epoch_end(self, epoch, logs=None):
@@ -75,6 +76,8 @@ class CerCallback(keras.callbacks.Callback):
         # rendered val lines are all in fonts held out from training: weigh them as much as the scans.
         # Scans alone chose epoch 1 of V2.7 and cannot see a model forget unusual typefaces.
         out["select_cer"] = float(np.sqrt(out["val_cer"] * out["scan_cer"])) if self.scan.any() else out["val_cer"]
+        if self.other.any():  # lines in other scripts, where the right reading is nothing (they count in val_cer too)
+            out["other_read"] = np.mean([len(r) > 0 for r, o in zip(reads, self.other) if o])
         if logs is not None:
             logs.update({k: float(v) for k, v in out.items()})
         print(f"\n[epoch {epoch + 1}] " + " ".join(f"{k}={v:.4f}" for k, v in out.items()))
