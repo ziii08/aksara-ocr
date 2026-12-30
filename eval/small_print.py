@@ -46,7 +46,7 @@ def pages(script: str, seed: int, shard: str):
     """(font, unseen, ground truth, page, height of a line)"""
     _, gs, vocab = load_generator(script)
     known = set(vocab.label_to_char.values()) | {" "}
-    field = "unicode_continuous" if script == "jawa" else "unicode_raw"
+    field = "unicode_raw" if SCRIPTS[script].word_spaces else "unicode_continuous"
     sents = []
     for r in gs.load_natural_corpus(script, "test"):
         t = " ".join("".join(c for c in r.get(field) or r.get("unicode") or "" if c in known).split())
@@ -59,7 +59,7 @@ def pages(script: str, seed: int, shard: str):
         rng = random.Random(f"{seed}{font.name}")
         random.seed(rng.random())
         for _ in range(40):
-            text = gs.vary_spelling(script, ("" if script == "jawa" else " ").join(rng.sample(sents, 3)))
+            text = gs.vary_spelling(script, (" " if SCRIPTS[script].word_spaces else "").join(rng.sample(sents, 3)))
             lines = wrap(script, text, gs, font, 900)[:3]
             if len(lines) == 3 and gs.fonts_covering("".join(lines), [font]):
                 break

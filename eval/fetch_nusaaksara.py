@@ -1,10 +1,10 @@
-"""Download the NusaAksara OCR subset (Jawa + Sunda only) as a locked real-image test set.
+"""Download the NusaAksara OCR subset (scripts in aksara_ocr/scripts.py only) as a locked real-image test set.
 
 Source: https://huggingface.co/datasets/NusaAksara/NusaAksara  (config "Image Transcription (OCR)")
 Paper:  NusaAksara, ACL 2025 (arXiv 2502.18148). License stated in the paper: NON-COMMERCIAL.
         Use for evaluation only unless the authors grant otherwise.
 
-Output: data/nusaaksara/{jawa,sunda}/<file>.png + manifest.jsonl (git-ignored; $AKSARA_NUSAAKSARA overrides)
+Output: data/nusaaksara/<script>/<file>.png + manifest.jsonl (git-ignored; $AKSARA_NUSAAKSARA overrides)
 Usage:  python eval/fetch_nusaaksara.py
 Never train on these images or their transcriptions, and do not commit or redistribute them.
 Idempotent: files already on disk are skipped, so it can be re-run after network failures.
@@ -22,13 +22,13 @@ from pathlib import Path
 import pyarrow.parquet as pq
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from aksara_ocr.scripts import SCRIPTS  # noqa: E402
 from eval.common import DATA as OUT  # noqa: E402
 
 PARQUET_URL = (
     "https://huggingface.co/datasets/NusaAksara/NusaAksara/resolve/main/"
     "Image%20Transcription%20%28OCR%29/train-00000-of-00001.parquet"
 )
-SCRIPTS = {"jawa", "sunda"}
 UA = {"User-Agent": "aksara-ocr-eval/0.1"}
 ALLOWED_HOST = "indo-aksara-image-data.s3.us-east-1.amazonaws.com"
 
