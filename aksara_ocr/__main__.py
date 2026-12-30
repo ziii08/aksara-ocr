@@ -1,4 +1,4 @@
-"""Command line OCR:  aksara-ocr IMAGE [IMAGE ...] [--script auto|jawa|sunda] [--json]
+"""Command line OCR:  aksara-ocr IMAGE [IMAGE ...] [--script auto|jawa|sunda|bali] [--json]
 
 `python -m aksara_ocr` is the same. The first run downloads the models when there are none."""
 from __future__ import annotations
@@ -15,7 +15,7 @@ from .scripts import SCRIPTS
 
 
 def main(argv: list[str] | None = None) -> int:
-    ap = argparse.ArgumentParser(prog="aksara-ocr", description="Read Javanese / Sundanese script in images.")
+    ap = argparse.ArgumentParser(prog="aksara-ocr", description="Read Javanese, Sundanese and Balinese script in images.")
     ap.add_argument("images", nargs="*", help="image files (photo, screenshot, scan)")
     ap.add_argument("--script", default="auto", choices=["auto", *SCRIPTS])
     ap.add_argument("--set", default=None, help="model set (see --list-sets)")
