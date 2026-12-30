@@ -72,7 +72,7 @@ def test_examples_are_there():
     sys.path.insert(0, str(ROOT / "web"))
     import build
     names = re.findall(r'data-example="(\w+)"', build.page())
-    assert set(names) == {"jawa", "sunda"}
+    assert set(names) == set(SCRIPTS)
     for name in names:
         assert (ROOT / "lens" / "examples" / f"{name}.jpg").stat().st_size < 150_000  # downloaded on a phone
 
