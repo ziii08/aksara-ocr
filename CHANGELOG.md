@@ -12,6 +12,9 @@ versions follow [Semantic Versioning](https://semver.org/) for the code and the 
 ### Fixed
 - Lens on your own computer kept using the model that was current when a setting was last changed. It now goes over to
   a new standard model.
+- A photo of one word in large letters: long strokes were erased as rules, marks were cut off, and a word photographed
+  from the side was read as several lines.
+- Lens shows that the camera is opening, and impatient taps no longer take a photo.
 
 ## [3.0.0] - 2026-12-29
 
