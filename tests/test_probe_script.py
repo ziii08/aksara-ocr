@@ -38,7 +38,7 @@ def read(monkeypatch):
         monkeypatch.setattr(pipeline, "page_lines", lambda *_: [(np.full((1, 40), n + 1), [(0, 40)]) for n in range(len(jawa))])
         monkeypatch.setattr(pipeline, "get_model", lambda _, s: models[s])
         monkeypatch.setattr(pipeline, "read_lines", read_lines)
-        monkeypatch.setattr(pipeline, "_confidence", lambda _, probs: probs)
+        monkeypatch.setattr(pipeline, "_reading", lambda _, pieces: (pieces[0], "x"))
         monkeypatch.setattr(pipeline, "_put_together", put_together)
         res = pipeline.read_page(None, "auto", ["jawa", "sunda"], "set", "auto", (), True, False)
         assert all(len(v) == len(set(v)) for v in done.values()), "a line was read twice"

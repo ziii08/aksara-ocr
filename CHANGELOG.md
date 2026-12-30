@@ -7,6 +7,10 @@ versions follow [Semantic Versioning](https://semver.org/) for the code and the 
 ## [Unreleased]
 
 ### Changed
+- Script "auto" also asks whether the letters follow each other as in real text (`aksara_ocr/letter_order.py`), and a
+  model that read one letter surely no longer beats one that read the whole word. Javanese and Balinese models are both
+  sure of each other's text; of 1,020 rendered sentences and words in three scripts, the right one is now chosen for 954
+  instead of 925. Long lines settle the script sooner: ten book pages took a third less computing with three models.
 - Lens also asks about the second of two equal punctuation marks (꧉꧉): it is more often one mark read twice.
 - Faster, with the same readings: up to four lines are read at the same time, and once two lines have told the script
   the other model reads only the doubtful lines (43% fewer readings on book pages).
