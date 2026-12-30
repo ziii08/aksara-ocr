@@ -8,9 +8,11 @@ NusaAksara is NOT used here; it is the check afterwards (how many real aksara li
 import argparse
 import gzip
 import json
+import multiprocessing
 import random
 import sys
 import tarfile
+from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 
 import cv2
@@ -78,55 +80,65 @@ def predict(X, mu, sd, w, b):
     return 1 / (1 + np.exp(-(((X - mu) / sd) @ w + b)))
 
 
+def samples(model_set: str, script: str, n: int, seed: int):
+    """Features of n Latin and n aksara lines, and which is which."""
+    rnd = random.Random(seed)
+    random.seed(seed)
+    np.random.seed(seed)
+    lat = latin_texts(rnd)
+    ocr = lens.get_model(model_set, script)
+    fonts = sorted((ROOT / f"data/fonts/{script}").glob("*.[ot]tf"))
+    text = [json.loads(l)["text"] for l in gzip.open(ROOT / f"data/{script}/corpus_v2/wikisource.jsonl.gz", "rt")]
+    X, Y = [], []
+
+    def add(canvas, y):
+        f = sample_features(ocr, script, canvas)
+        if f is not None:
+            X.append(f)
+            Y.append(y)
+    for _ in range(n):  # Latin
+        t = rnd.choice(lat)
+        add(realistic.render(t, str(rnd.choice(LATIN_FONTS)), [rnd.choice(lat)], old_print=0.15, clean=rnd.random() < 0.3), 0)
+    for _ in range(n // 2 if script == "jawa" else n):  # rendered aksara
+        t = rnd.choice(text)
+        t = " ".join(t.split()[: rnd.randint(1, 9)]) if SCRIPTS[script].word_spaces else t[: rnd.randint(4, 50)]
+        drawn_by = gs.fonts_covering(t, fonts)  # the others draw boxes, which are not aksara
+        if not drawn_by:
+            continue
+        f = rnd.choice(drawn_by)
+        try:
+            add(realistic.render(t, str(f), [rnd.choice(text)[:60]], clean=rnd.random() < 0.3), 1)
+        except Exception:
+            pass
+    if script == "jawa":  # scanned lines (training books only)
+        d = ROOT / "data/jawa/real_lines"
+        rows = rnd.sample([json.loads(l) for l in open(d / "train.jsonl", encoding="utf-8")], n // 2)
+        with tarfile.open(d / "images.tar") as tar:
+            for r in rows:
+                g = cv2.imdecode(np.frombuffer(tar.extractfile(r["file"]).read(), np.uint8), cv2.IMREAD_GRAYSCALE)
+                add(realistic.augment_real(g, first=rnd.random() < 0.5), 1)
+    return np.stack(X), np.array(Y, np.float32)
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--model-set", default=None, help="default: the default model set")
     ap.add_argument("--n", type=int, default=1400)
     ap.add_argument("--keep", default="jawa=0.999,sunda=0.99,bali=0.99",
                     help="share of aksara lines to keep, per script (threshold from out-of-fold predictions)")
+    ap.add_argument("--jobs", type=int, default=3, help="processes that render and read lines, 0.25 GB each")
     ap.add_argument("--folds", type=int, default=5)
     ap.add_argument("--out", type=Path, help="default: script_filter.json in the model set folder")
     a = ap.parse_args()
     a.model_set = a.model_set or default_set()
     keep = {k: float(v) for k, v in (x.split("=") for x in a.keep.split(","))}
-    rnd = random.Random(5)
-    random.seed(5)
     np.random.seed(5)
-    lat = latin_texts(rnd)
     out = {}
     for script in model_sets()[a.model_set]["scripts"]:
-        ocr = lens.get_model(a.model_set, script)
-        fonts = sorted((ROOT / f"data/fonts/{script}").glob("*.[ot]tf"))
-        text = [json.loads(l)["text"] for l in gzip.open(ROOT / f"data/{script}/corpus_v2/wikisource.jsonl.gz", "rt")]
-        X, Y = [], []
-
-        def add(canvas, y):
-            f = sample_features(ocr, script, canvas)
-            if f is not None:
-                X.append(f)
-                Y.append(y)
-        for _ in range(a.n):  # Latin
-            t = rnd.choice(lat)
-            add(realistic.render(t, str(rnd.choice(LATIN_FONTS)), [rnd.choice(lat)], old_print=0.15, clean=rnd.random() < 0.3), 0)
-        for _ in range(a.n // 2 if script == "jawa" else a.n):  # rendered aksara
-            t = rnd.choice(text)
-            t = " ".join(t.split()[: rnd.randint(1, 9)]) if SCRIPTS[script].word_spaces else t[: rnd.randint(4, 50)]
-            drawn_by = gs.fonts_covering(t, fonts)  # the others draw boxes, which are not aksara
-            if not drawn_by:
-                continue
-            f = rnd.choice(drawn_by)
-            try:
-                add(realistic.render(t, str(f), [rnd.choice(text)[:60]], clean=rnd.random() < 0.3), 1)
-            except Exception:
-                pass
-        if script == "jawa":  # scanned lines (training books only)
-            d = ROOT / "data/jawa/real_lines"
-            rows = rnd.sample([json.loads(l) for l in open(d / "train.jsonl", encoding="utf-8")], a.n // 2)
-            with tarfile.open(d / "images.tar") as tar:
-                for r in rows:
-                    g = cv2.imdecode(np.frombuffer(tar.extractfile(r["file"]).read(), np.uint8), cv2.IMREAD_GRAYSCALE)
-                    add(realistic.augment_real(g, first=rnd.random() < 0.5), 1)
-        X, Y = np.stack(X), np.array(Y, np.float32)
+        share = [a.n // a.jobs + (i < a.n % a.jobs) for i in range(a.jobs)]
+        with ProcessPoolExecutor(a.jobs, multiprocessing.get_context("spawn")) as pool:
+            parts = list(pool.map(samples, *zip(*((a.model_set, script, n, 5 + i) for i, n in enumerate(share)))))
+        X, Y = (np.concatenate(p) for p in zip(*parts))
         # threshold from out-of-fold predictions (no line scores itself), weights from all lines:
         # a single 20% split put the Sunda threshold on two outlier lines of hard fonts (V2.5)
         folds = np.random.permutation(len(Y)) % a.folds
