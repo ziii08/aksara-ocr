@@ -10,6 +10,7 @@ versions follow [Semantic Versioning](https://semver.org/) for the code and the 
 - Lens also asks about the second of two equal punctuation marks (꧉꧉): it is more often one mark read twice.
 - Faster, with the same readings: up to four lines are read at the same time, and once two lines have told the script
   the other model reads only the doubtful lines (43% fewer readings on book pages).
+- A page with two surely read lines is no longer tried in the other directions, even if the rest is doubtful (handwriting).
 
 ### Fixed
 - Unsure letters are only offered spellings that can be written: a doubled wulu looked exactly like a single one, so two choices seemed the same.
