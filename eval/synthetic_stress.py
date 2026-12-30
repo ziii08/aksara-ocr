@@ -93,10 +93,10 @@ def degrade(img: np.ndarray, cond: str, rng: random.Random) -> np.ndarray:
 
 def wrap(script: str, text: str, gs, font_path: Path, max_px: int) -> list[str]:
     font = ImageFont.truetype(str(font_path), FONT_PX, layout_engine=ImageFont.Layout.RAQM)
-    if script == "sunda":
+    if SCRIPTS[script].word_spaces:
         units, sep = text.split(), " "
-    else:  # Jawa has no spaces: break only at syllable starts
-        starts = gs._jawa_syllable_starts(text) + [len(text)]
+    else:  # no spaces: break only at syllable starts
+        starts = gs.syllable_starts(text) + [len(text)]
         units, sep = [text[a:b] for a, b in zip(starts, starts[1:]) if a < b], ""
     lines, cur = [], ""
     for u in units:
@@ -113,10 +113,8 @@ def wrap(script: str, text: str, gs, font_path: Path, max_px: int) -> list[str]:
 
 def gt_of(script: str, lines: list[str]) -> tuple[str, str]:
     """(no-space GT for CER, spaced GT for Sunda word-space check)"""
-    joined = ("" if script == "jawa" else " ").join(lines)
-    nospace = ev.clean(joined)
-    if script == "jawa":
-        nospace = orthography.canonical_sort_jawa(nospace)
+    joined = (" " if SCRIPTS[script].word_spaces else "").join(lines)
+    nospace = orthography.spell(script, ev.clean(joined))
     return nospace, " ".join(joined.split())
 
 
@@ -157,14 +155,15 @@ def main() -> None:
     if not features.check("raqm"):
         sys.exit("Pillow without Raqm cannot shape aksara correctly")
     rng = random.Random(a.seed)
-    random.seed(a.seed)  # generate_sequence helpers (crop_continuous_jawa) use the global RNG
+    random.seed(a.seed)  # generate_sequence helpers (crop_continuous) use the global RNG
     prep = tuple(p for p in a.prep.split(",") if p)
     repo, gs, vocab = load_generator(a.script)
-    vocab_chars = set(vocab.label_to_char.values()) | {" "}
+    vocab_chars = set(vocab.label_to_char.values()) | {" "} | (orthography.B_PAIRS if a.script == "bali" else set())
 
     recs = gs.load_natural_corpus(a.script, "test")
     a.model_set = a.model_set or default_set()
-    field = "unicode_continuous" if a.script == "jawa" else "unicode_raw"
+    spaces = SCRIPTS[a.script].word_spaces
+    field = "unicode_raw" if spaces else "unicode_continuous"
     sents = []
     for r in recs:
         t = r.get(field) or r.get("unicode") or ""
@@ -187,13 +186,13 @@ def main() -> None:
                         for _attempt in range(30):
                             if layout == "short":
                                 s = rng.choice(sents)
-                                text = gs.crop_continuous_jawa(s.replace(" ", ""), 4, 12) if a.script == "jawa" \
+                                text = gs.crop_continuous(s.replace(" ", ""), 4, 12) if not spaces \
                                     else " ".join(s.split()[: rng.randint(1, 2)])
                                 lines = [text]
                             elif layout == "line":
                                 lines = [rng.choice(sents)]
                             else:
-                                para = ("" if a.script == "jawa" else " ").join(rng.sample(sents, rng.randint(3, 5)))
+                                para = (" " if spaces else "").join(rng.sample(sents, rng.randint(3, 5)))
                                 lines = wrap(a.script, para, gs, font, MAX_LINE_PX)[:6]
                             if gs.fonts_covering("".join(lines), [font]):
                                 break
@@ -216,7 +215,7 @@ def main() -> None:
                                "n_lines_gt": len(lines), "n_lines_pred": sum(1 for l in res["lines"] if l["text"]),
                                "gt": gt, "app": {"pred": pred}, "ed": ev.levenshtein(gt, pred),
                                "edge_ins": edge_insertions(gt, pred)}
-                        if a.script == "sunda":
+                        if spaces:
                             row["ed_spaced"] = ev.levenshtein(gt_sp, pred_sp)
                             row["len_spaced"] = len(gt_sp)
                         rows.append(row)
@@ -251,7 +250,7 @@ def main() -> None:
         md.append(f"| {fsn} | {lay} | {cond} | {s['n']} | {s['acc']}% | {s['exact']}% | {s['edge_ins']} | {s['lines_ok']}% |")
     tot = summ(rows)
     md += ["", f"**Total**: {tot['n']} gambar, acc {tot['acc']}%, exact {tot['exact']}%.", ""]
-    if a.script == "sunda":
+    if spaces:
         sp = 100 - 100 * sum(r["ed_spaced"] for r in rows) / max(1, sum(r["len_spaced"] for r in rows))
         md += [f"Dengan spasi dihitung (Sunda): acc {sp:.2f}%.", ""]
     md += ["## Per font (semua kondisi, terburuk dulu)", "", "| font | set | n | acc | exact |", "|---|---|---:|---:|---:|"]

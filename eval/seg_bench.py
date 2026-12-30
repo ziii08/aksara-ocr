@@ -73,7 +73,7 @@ def main() -> None:
         random.seed(a.seed)
         repo, gs, vocab = st.load_generator(a.script)
         chars = set(vocab.label_to_char.values()) | {" "}
-        field = "unicode_continuous" if a.script == "jawa" else "unicode_raw"
+        field = "unicode_raw" if SCRIPTS[a.script].word_spaces else "unicode_continuous"
         sents = [" ".join("".join(c for c in (r.get(field) or "") if c in chars).split())
                  for r in gs.load_natural_corpus(a.script, "test")]
         sents = [s for s in sents if len(s) >= 12]
@@ -84,7 +84,7 @@ def main() -> None:
             font = rng.choice(fonts)
             px = rng.choice([24, 30, 38])
             width = rng.randint(14, 30) * px
-            para = ("" if a.script == "jawa" else " ").join(rng.sample(sents, 8))
+            para = (" " if SCRIPTS[a.script].word_spaces else "").join(rng.sample(sents, 8))
             lines = st.wrap(a.script, para, gs, font, width)
             if len(lines) < n + 1:
                 continue
