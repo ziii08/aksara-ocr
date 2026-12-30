@@ -1600,6 +1600,18 @@ def _worker(job: tuple) -> list[dict]:
     return generate_samples(script, split, count, output_dir, ScriptVocab(script), natural_ratio, first)
 
 
+OTHER_FIRST = 5_000_000  # file numbers of the lines in other scripts
+OTHER_MIN_LETTERS = 4  # single letters look the same in related scripts: those must not be taught as "not mine"
+
+
+def _other_worker(job: tuple) -> list[dict]:
+    """Lines in another script, labelled as empty: the model should read nothing there. Without them the Balinese
+    model was as sure of Javanese text as the Javanese model is. Rendered lines only: scans of just the other
+    script would teach that old paper means "not mine"."""
+    return [{**row, "labels": [], "profile": "other_script", "source": job[0]}
+            for row in _worker(job) if len(row["labels"]) >= OTHER_MIN_LETTERS]
+
+
 def real_copies(rows: list[dict], repeat: int, cap: int, rnd: random.Random) -> list[int]:
     """Copies of each training line: `repeat`, scaled down for books with more than `cap` lines
     so that each book contributes at most about cap * repeat images (rounded at random per line)."""
@@ -1652,6 +1664,8 @@ def main() -> None:
     parser.add_argument("--script", type=str, required=True, choices=list(SCRIPTS))
     parser.add_argument("--train-samples", type=int, default=1000)
     parser.add_argument("--val-samples", type=int, default=250)
+    parser.add_argument("--other-samples", type=int, default=0,
+                        help="training lines in each other script, with empty labels (validation: the same share)")
     parser.add_argument("--natural-ratio", type=float, default=0.5)
     parser.add_argument("--workers", type=int, default=os.cpu_count() or 1)
     parser.add_argument("--seed", type=int, default=int(time.time()))
@@ -1672,8 +1686,16 @@ def main() -> None:
             for part in pool.imap(_worker, jobs):
                 rows += part
             real = add_real_lines(args.script, split, output_dir, pool)
-            combined_meta[split] = rows + real
-            print(f"{split}: {len(rows)} rendered + {len(real)} scanned lines, {time.time() - started:.0f}s", flush=True)
+            count = args.other_samples if split == "train" else args.other_samples * total // max(1, args.train_samples)
+            jobs = [
+                (other, split, min(step, count - first), OTHER_FIRST + n * 1_000_000 + first, args.natural_ratio, output_dir,
+                 args.seed + 10**8 * (n + 1) + first + (10**7 if split == "val" else 0))
+                for n, other in enumerate(s for s in SCRIPTS if s != args.script) for first in range(0, count, step)
+            ]
+            others = [row for part in pool.imap(_other_worker, jobs) for row in part]
+            combined_meta[split] = rows + real + others
+            print(f"{split}: {len(rows)} rendered + {len(real)} scanned lines + {len(others)} in other scripts, "
+                  f"{time.time() - started:.0f}s", flush=True)
     # tf.data shuffles in a small window only, so mix scanned and rendered lines here
     random.Random(args.seed).shuffle(combined_meta["train"])
 

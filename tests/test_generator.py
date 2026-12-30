@@ -68,3 +68,11 @@ def test_murda_pasangan_drawn_like_the_plain_one(monkeypatch):
     assert font_pasangan_distinct("x.ttf", "ꦏ")          # the plain letter is what is drawn
     assert font_pasangan_distinct("x.ttf", "ꦨ")
     font_pasangan_distinct.cache_clear()
+
+
+def test_lines_in_another_script_have_empty_labels(monkeypatch):
+    rows = [{"labels": ["aksara_ka"] * n, "text": "x", "filename": f"{n}.png", "profile": "realistic"} for n in (1, 3, 4, 9)]
+    monkeypatch.setattr(generate_sequence, "_worker", lambda job: rows)
+    got = generate_sequence._other_worker(("jawa", "train", 4, 0, 0.5, None, 1))
+    assert [r["filename"] for r in got] == ["4.png", "9.png"]  # shorter ones may look the same in both scripts
+    assert all(r["labels"] == [] and r["profile"] == "other_script" and r["source"] == "jawa" for r in got)
