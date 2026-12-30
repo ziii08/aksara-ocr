@@ -1,11 +1,15 @@
 # Training fonts
 
-Images for training are rendered with many Javanese and Sundanese fonts, because real books, signs
+Images for training are rendered with many Javanese, Sundanese and Balinese fonts, because real books, signs
 and screens use many typefaces. Only fonts whose license allows redistribution are kept in this
 repository:
 
 | File | License | Copyright (as stated in the font) |
 |---|---|---|
+| `bali/GodyaDisplayBalinese-Regular.ttf` | OFL-1.1 | Copyright © 2025 by Yunita Virayani |
+| `bali/Kadiri.ttf`, `bali/PustakaBali.ttf`, `bali/Vimala.ttf` | OFL-1.1 | Copyright 2020 Aditya Bayu Perdana |
+| `bali/NotoSansBalinese-Bold.ttf`, `bali/NotoSansBalinese-Regular.ttf` | OFL-1.1 | Copyright 2020 Google LLC |
+| `bali/NotoSerifBalinese-Regular.ttf` | OFL-1.1 | Copyright 2017 Google Inc. |
 | `jawa/ARDemakbeta-Regular.ttf` | Apache-2.0 | AR Demak beta (c) 2021 Arif Budiarto (arif@budiarto.id) ---------------------------------------------------------------------------------------------- <PERHATIAN> { Bhinneka } mengandung: 1) modifikasi glif dari { Open Sans } oleh Google Inc. yang dirilis dengan Lisensi Apache, Versi 2.0 sebagai pen |
 | `jawa/NotoSansJavanese-Bold.ttf` | OFL-1.1 | Copyright 2018 Google Inc. All Rights Reserved. |
 | `jawa/NotoSansJavanese-Regular.ttf` | OFL-1.1 | Copyright 2022 The Noto Project Authors (https://github.com/notofonts/javanese) |
