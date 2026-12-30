@@ -15,7 +15,7 @@ import numpy as np
 from . import decode, layout, script_filter
 from .measure import per_image, remember, round_morphology
 from .models import get_model
-from .orthography import ALL_MARKS, JAWA_BASE, JAWA_HAS_VOWEL, RULES
+from .orthography import ALL_MARKS, JAWA_BASE, JAWA_HAS_VOWEL, RULES, is_valid
 from .recognizer import OCR, background_is_bright, ink_box, otsu_threshold, read_lines
 from .scripts import SCRIPTS
 
@@ -459,6 +459,8 @@ def text_cells(ocr: OCR, labels: list[str], xs: list[float], low: dict[int, list
         names = [lab for lab, _, _ in g]
         text = ocr.to_unicode(names)
         others = [ocr.to_unicode([n for n in names[:k] + [o] + names[k + 1:] if n]) for k, (_, _, alts) in enumerate(g) for o in alts]
+        if is_valid(ocr.script, text):  # two wulu on one letter look like one: nothing to choose between
+            others = [o for o in others if is_valid(ocr.script, o)]
         cells.append((text, float(np.mean([x for _, x, _ in g])), [o for o in dict.fromkeys(others) if o != text]))
     return cells if "".join(t for t, _, _ in cells) == ocr.to_unicode(labels) else None
 

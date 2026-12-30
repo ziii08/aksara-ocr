@@ -8,6 +8,8 @@ from aksara_ocr.models import get_model, model_sets
     ("sunda", "ᮃ ᮊ ᮪ space ᮞ", {2: ["ᮧ", ""], 3: [""]}, [[], ["ᮊᮧ", "ᮊ"], []]),  # ᮪ belongs to ᮊ; a space is no letter
     ("jawa", "ꦲ ꦶ ꦺ ꦤ ꦏ", {3: ["ꦢ"]}, [[], ["ꦢꦺ"], []]),  # taling is drawn before its letter
     ("jawa", "ꦲ ꧉ ꧉ ꦤ", {}, [[], [], [""], []]),  # a mark read twice may be there once
+    ("jawa", "ꦏ ꦶ ꦁ ꦤ", {2: ["", "ꦶ"]}, [["ꦏꦶ"], []]),  # a second wulu cannot be written and looks like one
+    ("jawa", "ꦲ ꦏ ꦸ", {1: ["ꦤ", ""]}, [[], ["ꦤꦸ"]]),  # nor can a mark without its letter
     ("sunda", "ᮃ . . space ᮞ", {}, [[], [], [""], []]),
     ("sunda", "ᮃ . . . ᮞ", {}, [[], [], [], [], []]),  # an ellipsis is meant
 ])
