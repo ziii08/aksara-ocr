@@ -1,14 +1,20 @@
 # Writing rules used by the OCR
 
 `aksara_ocr/orthography.py` encodes the structure of a written cluster, following the Unicode
-Standard's description of the Javanese and Sundanese scripts:
+Standard's description of the Javanese, Sundanese and Balinese scripts:
 
     Javanese   base  [cecak telu]  [pengkal] [cakra | keret]  [vowel sign(s)]  [final]  [pangkon]
     Sundanese  base  [medial(s)]  [vowel sign | pamaéh]  [final]
+    Balinese   base  [rerekan]  [taling]  [ulu | pepet ..]  [suku | ra repa ..]  [tedung]  [final]
+               base  [adeg-adeg]
 
 A *base* is a consonant (with the inherent vowel a) or an independent vowel (aksara swara).
 A Javanese pangkon followed by a consonant makes that consonant a pasangan; the pasangan starts a
-cluster of its own and takes its own sandhangan.
+cluster of its own and takes its own sandhangan. The Balinese adeg-adeg does the same.
+
+Balinese fonts draw a dotted circle for marks in any other order than the one above, and some texts that look
+the same can be encoded in two ways (ᬓᭀ as one or two characters, ᬓ᭄ᬮᭂ and ᬓᬼ). `spell("bali", text)` gives
+one spelling: marks in order, NFC, gantungan la + pepet as la lenga. Labels, readings and scores all use it.
 
 ## Sequences that cannot be written (`check`)
 
@@ -22,6 +28,7 @@ cluster of its own and takes its own sandhangan.
 | `pamaaeh_with_vowel_or_final` | ᮊᮤ᮪, ᮞ᮪ᮂ | the same for the Sundanese pamaéh |
 | `mark_on_independent_vowel` | ꦄꦶ, ᮃᮤ | an aksara swara already is the vowel |
 | `cakra_and_keret`, `vowel_sign_after_keret` | ꦏꦿꦽ, ꦏꦽꦸ | keret already writes "rê" |
+| `adeg_adeg_after_vowel` | ᬓᬶ᭄ | the same as `pangkon_after_vowel` for the Balinese adeg-adeg |
 | `cecak_telu_not_on_consonant` | ꦄ꦳ | cecak telu modifies a consonant |
 
 Every one of these makes a font draw a dotted circle (◌), so neither a correct transcription nor a

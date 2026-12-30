@@ -84,3 +84,31 @@ def test_canonical_order():
 def test_normalize_jawa_label_order_moves_taling_after_its_letter():
     assert O.normalize_jawa_label_order(["taling", "ka", "tarung"]) == ["ka", "taling", "tarung"]
     assert O.normalize_jawa_label_order(["ka", "taling"]) == ["ka", "taling"]
+
+
+@pytest.mark.parametrize("text", [
+    "ᬩᬮᬶ", "ᬓ᭄ᬱᬭ", "ᬲ᭄ᬢ᭄ᬭᬷ", "ᬫᬓ᭄ᬮᭀ᭟", "ᬓᬾᬂ", "ᬳᭀᬁ", "᭑᭔᭘᭞", "ᬅᬓ᭄", "ᬆ", "ᬓ᭄ᬋ", "ᬓᭃᬃ",
+])
+def test_valid_bali(text):
+    assert O.check("bali", text) == []
+    assert O.spell("bali", text) == text
+
+
+@pytest.mark.parametrize("text,rule", [
+    ("ᬶ", "mark_without_letter"),
+    ("ᬓ᭄ᬶ", "mark_without_letter"),
+    ("ᬓᬶ᭄", "adeg_adeg_after_vowel"),
+    ("᭞ᬸ", "mark_without_letter"),
+    ("ᬓᬶᭂ", "two_vowel_signs"),
+    ("ᬓᬂᬂ", "repeated_mark"),
+    ("ᬓᬂᬄ", "two_finals"),
+])
+def test_invalid_bali(text, rule):
+    assert [i.rule for i in O.check("bali", text)] == [rule]
+
+
+def test_spell_bali_gives_one_spelling_to_what_looks_the_same():
+    assert O.spell("bali", "ᬓᬂᬸ") == "ᬓᬸᬂ"                       # fonts draw the first with a dotted circle
+    assert O.spell("bali", "ᬓᭀ") == "ᬓᭀ"                        # taling + tedung
+    assert O.spell("bali", "ᬓ᭄ᬮᭂ") == O.spell("bali", "ᬓᬼ") == "ᬓᬼ"
+    assert O.spell("bali", "ᬓ᭄ᬮ ᬮᭂ") == "ᬓ᭄ᬮ ᬮᭂ"                  # not stacked: another shape

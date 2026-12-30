@@ -1,14 +1,15 @@
-"""Writing rules of Javanese (Hanacaraka) and Sundanese script, as the OCR needs them.
+"""Writing rules of Javanese (Hanacaraka), Sundanese and Balinese script, as the OCR needs them.
 
-Both scripts are abugidas: a written cluster is one base letter (a consonant, which carries the
+The scripts are abugidas: a written cluster is one base letter (a consonant, which carries the
 inherent vowel a, or an independent vowel) followed by marks that change it. The Unicode encoding
-(The Unicode Standard, chapters on Javanese and Sundanese) fixes the order of those marks:
+(The Unicode Standard, chapters on Javanese, Sundanese and Balinese) fixes the order of those marks:
 
     Javanese   base  [cecak telu]  [pengkal] [cakra | keret]  [vowel sign(s)]  [final]  [pangkon]
     Sundanese  base  [medial(s)]  [vowel sign | pamaaeh]  [final]
+    Balinese   base  [rerekan]  [vowel sign left, above, below, tedung]  [final]  or  base  [adeg-adeg]
 
 A pangkon (Javanese virama) removes the vowel. Followed by a consonant it makes that consonant a
-pasangan (written below); the pasangan starts a cluster of its own with its own marks.
+pasangan (written below); the pasangan starts a cluster of its own with its own marks. The Balinese adeg-adeg does the same.
 
 This module
 
@@ -24,6 +25,7 @@ evaluators since V2.1; they stay unchanged so that scores remain comparable over
 """
 from __future__ import annotations
 
+import unicodedata
 from collections.abc import Callable
 from dataclasses import dataclass, field
 
@@ -62,6 +64,20 @@ S_LETTERLIKE = {"\u1BBA"}                                        # ᮺ avagraha
 S_MARKS = S_MEDIALS | S_VOWEL_SIGNS | S_FINALS | {S_PAMAAEH, S_VIRAMA}
 S_RANK = {**{m: 1 for m in S_MEDIALS}, **{v: 2 for v in S_VOWEL_SIGNS}, S_PAMAAEH: 2, S_VIRAMA: 2,
           **{f: 3 for f in S_FINALS}}
+# ------------------------------------------------------------------------------ Balinese
+B_CONSONANTS = {chr(c) for c in range(0x1B13, 0x1B34)} | {chr(c) for c in range(0x1B45, 0x1B4D)}  # ᬓ .. ᬳ + Sasak
+B_VOWELS = {chr(c) for c in range(0x1B05, 0x1B13)}              # ᬅ .. ᬒ (independent)
+B_REREKAN, B_TEDUNG, B_ADEG = "\u1B34", "\u1B35", "\u1B44"      # ᬴ ᬵ ᭄
+B_LEFT = {"\u1B3E", "\u1B3F"}                                   # ᬾ ᬿ drawn left of the letter
+B_ABOVE = {"\u1B36", "\u1B37", "\u1B42", "\u1B3C"}              # ᬶ ᬷ ᭂ ᬼ
+B_BELOW = {"\u1B38", "\u1B39", "\u1B3A"}                        # ᬸ ᬹ ᬺ
+B_FINALS = {chr(c) for c in range(0x1B00, 0x1B05)}              # ᬀ ᬁ ᬂ ᬃ ᬄ
+B_PAIRS = {"\u1B3B", "\u1B3D", "\u1B40", "\u1B41", "\u1B43"}    # vowel sign + tedung as one character
+B_MARKS = B_LEFT | B_ABOVE | B_BELOW | B_FINALS | B_PAIRS | {B_REREKAN, B_TEDUNG, B_ADEG}
+# every Balinese font draws a dotted circle when marks come in another order than this
+B_RANK = {B_REREKAN: 0, **{c: 1 for c in B_LEFT}, **{c: 2 for c in B_ABOVE}, **{c: 3 for c in B_BELOW},
+          B_TEDUNG: 4, **{c: 4 for c in B_PAIRS}, "\u1B00": 5, "\u1B01": 5, "\u1B02": 5, "\u1B03": 6, "\u1B04": 7, B_ADEG: 8}
+
 
 @dataclass
 class Cluster:
@@ -153,6 +169,27 @@ def _check_sunda(c: Cluster) -> list[Issue]:
     if len(finals) > 1:
         issues.append(Issue(c.start, "two_finals", c.text))
     return issues
+
+
+def _check_bali(c: Cluster) -> list[Issue]:
+    issues: list[Issue] = []
+    m = unicodedata.normalize("NFD", c.marks)
+    if len(set(m)) < len(m):
+        issues.append(Issue(c.start, "repeated_mark", c.text))
+    if any(len(set(m) & place) > 1 for place in (B_LEFT, B_ABOVE, B_BELOW)):
+        issues.append(Issue(c.start, "two_vowel_signs", c.text, "in the same place"))
+    if len(set(m) & B_FINALS) > 1:
+        issues.append(Issue(c.start, "two_finals", c.text))
+    if B_ADEG in m and len(m) > 1 + (B_REREKAN in m):
+        issues.append(Issue(c.start, "adeg_adeg_after_vowel", c.text, "it removes a vowel that is not there"))
+    return issues
+
+
+def spell_bali(text: str) -> str:
+    """Marks in encoding order, and one spelling (NFC) for text that looks the same: gantungan la with
+    a pepet is the vowel sign la lenga (ᬓ᭄ᬮᭂ = ᬓᬼ; four of seven fonts draw them alike)."""
+    text = canonical_order("bali", unicodedata.normalize("NFD", text))
+    return unicodedata.normalize("NFC", text.replace("\u1B44\u1B2E\u1B42", "\u1B3C"))
 
 
 @dataclass(frozen=True)
@@ -302,6 +339,7 @@ def canonical_sort_jawa(text: str) -> str:
 RULES = {
     "jawa": Rules(J_CONSONANTS | J_VOWELS, J_MARKS, J_RANK, _check_jawa, canonical_sort_jawa, J_PANGKON, J_CONSONANTS),
     "sunda": Rules(S_CONSONANTS | S_VOWELS, S_MARKS, S_RANK, _check_sunda),
+    "bali": Rules(B_CONSONANTS | B_VOWELS, B_MARKS, B_RANK, _check_bali, spell_bali, B_ADEG, B_CONSONANTS | B_VOWELS),
 }
 ALL_MARKS = frozenset().union(*(r.marks for r in RULES.values()))
 
