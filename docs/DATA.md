@@ -3,7 +3,7 @@
 | What | Where | License | In git |
 |---|---|---|---|
 | NusaX sentences, transliterated | `data/<script>/corpus_v2/{train,val,test}.jsonl` | CC BY-SA 4.0 ([NusaX](https://github.com/IndoNLP/nusax)) | yes |
-| Wikisource running text | `data/<script>/corpus_v2/wikisource.jsonl.gz` | CC BY-SA 4.0 (jv/su.wikisource.org contributors) | yes |
+| Wikisource running text | `data/<script>/corpus_v2/wikisource.jsonl.gz` | CC BY-SA 4.0 (jv/su/ban.wikisource.org contributors) | yes |
 | Scanned Javanese lines: transcriptions | `data/jawa/real_lines/*.jsonl` | CC BY-SA 4.0 (Wikisource contributors) | yes |
 | Scanned Javanese lines: images | `data/jawa/real_lines/images.tar` | public domain (Wikimedia Commons) | release asset |
 | Fonts | `data/fonts/<script>/` | per font, see `data/fonts/README.md` | redistributable ones only |
@@ -13,7 +13,8 @@
 Each corpus record keeps its source (`source`, `source_id`, Wikisource page/book) and license.
 The Sundanese corpora and the Javanese NusaX sentences were transliterated from Latin with the
 rule-based converters of two separate applications (not part of this repository); the
-Javanese Wikisource text is in aksara already. Passages that also occur in NusaAksara were removed
+Javanese and Balinese Wikisource text is in aksara already (the Balinese pages are transcriptions of
+palm-leaf manuscripts, so their spelling is older than that of modern print). Passages that also occur in NusaAksara were removed
 from all training text (10-letter consonant skeleton match), and so were Wikisource chunks sharing
 text with the scanned validation books.
 

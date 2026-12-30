@@ -1,0 +1,6 @@
+{
+  "dataset": "Wikisource (ban)",
+  "source": "https://dumps.wikimedia.org/banwikisource/ (dump of 2026-12-01)",
+  "license": "CC BY-SA 4.0",
+  "transformation": "Proofread pages in Balinese script (transcriptions of palm-leaf manuscripts), cut into lines, one spelling for text that looks the same (aksara_ocr.orthography.spell); passages also found in the NusaAksara test set removed. Each record names its work. test.jsonl: clauses of works that are in no training text."
+}
