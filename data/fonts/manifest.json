@@ -570,6 +570,76 @@
       "sha256": "57df6c0c0a051cb80443213a4491afa6b2f72b173aee31d3f397106167e44058",
       "copyright": "Copyright © 2019 by Muhammad Iqbal Firdaus. All rights reserved.",
       "license_in_font": ""
+    },
+    {
+      "file": "bali/GodyaDisplayBalinese-Regular.ttf",
+      "redistributable": true,
+      "license": "OFL-1.1",
+      "used_for_training": true,
+      "source": "https://github.com/souratype/Godya-A-Balinese-Script-Display-Typeface",
+      "sha256": "1c1d9e855b9c85e42303120d8ba08a2ebc65da88bf660a94e1fbab2fe4a7973c",
+      "copyright": "Copyright © 2025 by Yunita Virayani. All rights reserved.",
+      "license_in_font": "This Font Software is licensed under the SIL Open Font License, Version 1.1. This license is available with a FAQ at: https://scripts.sil.org/OFL"
+    },
+    {
+      "file": "bali/Kadiri.ttf",
+      "redistributable": true,
+      "license": "OFL-1.1",
+      "used_for_training": true,
+      "source": "https://github.com/longnow/bali-fonts",
+      "sha256": "60ae4f5aa2d5d3edc1d7f1763152ee5ba8fad39d09e638ac63664af7acac720f",
+      "copyright": "Copyright 2020 Aditya Bayu Perdana. All Rights Reserved.",
+      "license_in_font": "This Font Software is licensed under the SIL Open Font License v1.1 (OFL-1.1)."
+    },
+    {
+      "file": "bali/NotoSansBalinese-Bold.ttf",
+      "redistributable": true,
+      "license": "OFL-1.1",
+      "used_for_training": true,
+      "source": "https://github.com/notofonts/balinese",
+      "sha256": "655f5e8fe488bd1dd532148d9225ce7cb34d8de1acd8f84c25d86c43f023ca94",
+      "copyright": "Copyright 2020 Google LLC. All rights reserved",
+      "license_in_font": "This Font Software is licensed under the SIL Open Font License, Version 1.1. This license is available with a FAQ at: http://scripts.sil.org/OFL"
+    },
+    {
+      "file": "bali/NotoSansBalinese-Regular.ttf",
+      "redistributable": true,
+      "license": "OFL-1.1",
+      "used_for_training": true,
+      "source": "https://github.com/notofonts/balinese",
+      "sha256": "97d94b44707d68adde5d0e766536c016e635b64006a4b2dcf4ed79959480f095",
+      "copyright": "Copyright 2020 Google LLC. All rights reserved",
+      "license_in_font": "This Font Software is licensed under the SIL Open Font License, Version 1.1. This license is available with a FAQ at: http://scripts.sil.org/OFL"
+    },
+    {
+      "file": "bali/NotoSerifBalinese-Regular.ttf",
+      "redistributable": true,
+      "license": "OFL-1.1",
+      "used_for_training": true,
+      "source": "https://github.com/notofonts/balinese",
+      "sha256": "1bf8d4f3e8615b0cacb92ffcf5b694256ba1f3813fa05b0871ad8f1e9a0e4377",
+      "copyright": "Copyright 2017 Google Inc. All Rights Reserved.",
+      "license_in_font": "This Font Software is licensed under the SIL Open Font License, Version 1.1. This Font Software is distributed on an \"AS IS\" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied. See the SIL Open Font License for the specific language, permissions and limitations governing "
+    },
+    {
+      "file": "bali/PustakaBali.ttf",
+      "redistributable": true,
+      "license": "OFL-1.1",
+      "used_for_training": false,
+      "source": "https://github.com/longnow/bali-fonts",
+      "sha256": "3be419cb0ba42a5f979b8a05f7dd00e173fda199d5c3241325ff765392247863",
+      "copyright": "Copyright 2020 Aditya Bayu Perdana. All Rights Reserved.",
+      "license_in_font": "This Font Software is licensed under the SIL Open Font License v1.1 (OFL-1.1)."
+    },
+    {
+      "file": "bali/Vimala.ttf",
+      "redistributable": true,
+      "license": "OFL-1.1",
+      "used_for_training": true,
+      "source": "https://github.com/longnow/bali-fonts",
+      "sha256": "dbd36eb5be64bc76cea7c95cd8a6944ccf05abbb5ea9a7fee9dc0bab5b638a37",
+      "copyright": "Copyright 2020 Aditya Bayu Perdana. All Rights Reserved.",
+      "license_in_font": "This Font Software is licensed under the SIL Open Font License v1.1 (OFL-1.1)."
     }
   ]
 }
