@@ -960,13 +960,16 @@ def clear_wedges(gray: np.ndarray) -> np.ndarray:
     return out
 
 
-def prepare(gray: np.ndarray, prep: tuple[str, ...]) -> tuple[np.ndarray, int, int, bool]:
-    """Whole-image cleanup. Returns (image, x offset, y offset of the kept part, dotted background)."""
+def prepare(gray: np.ndarray, prep: tuple[str, ...]) -> tuple[tuple[np.ndarray, int, int, bool], tuple[np.ndarray, float] | None]:
+    """Whole-image cleanup. Returns (image, x offset, y offset of the kept part, dotted background), and how to
+    make ruled paper level (clear_ruling)."""
     fx = fy = 0
+    ruled = None
     if "focus" in prep:
         gray, fx, fy = focus_content(gray)
     # order matters: flattening first breaks a dark bar into pieces the frame rule misses
     if "frame" in prep:
+        gray, ruled = clear_ruling(gray)
         gray = clear_ornaments(clear_frame(gray))
     dotted = "dots" in prep and _dot_density(gray) >= DOT_LIMIT
     if dotted:
@@ -975,7 +978,56 @@ def prepare(gray: np.ndarray, prep: tuple[str, ...]) -> tuple[np.ndarray, int, i
         gray = flatten_light(gray)
     if "frame" in prep:
         gray = clear_rules(clear_wedges(gray))
-    return gray, fx, fy, dotted
+    return (gray, fx, fy, dotted), ruled
+
+
+def clear_ruling(gray: np.ndarray) -> tuple[np.ndarray, tuple[np.ndarray, float] | None]:
+    """Remove the lines of ruled paper, and tell how far down each pixel must come from to make them level (in a
+    photo taken at an angle each has its own slope) and how far apart they are; None on other pages. They fill
+    the gaps between the lines of text, and tie letters to a dark edge of the photo, which is then erased with the
+    letters on it. Only ink as thin as the lines goes."""
+    if min(gray.shape) < PAGE_MIN or not bright_background(gray):
+        return gray, None
+    f = min(1.0, layout.SMALL / max(gray.shape))
+    small = shrink(gray, f)
+    lines = layout.ruling(cv2.morphologyEx(small, cv2.MORPH_BLACKHAT, np.ones((7, 1), np.uint8)))
+    if lines is None:
+        return gray, None
+    h, w = gray.shape
+    reach = max(2, int(round(3 / f)))
+    xs = np.linspace(0, w - 1, 120).astype(int)
+    ys = np.array([(m + s * (xs * f - small.shape[1] / 2)) / f for m, s in lines])
+    # how thick the lines are: the dark run in columns across them
+    rows = np.clip(ys.round().astype(int)[..., None] + np.arange(-2 * reach, 2 * reach + 1), 0, h - 1)
+    across = gray[rows, xs[None, :, None]].astype(np.float32)
+    paper, darkest = np.median(across, axis=2), across.min(axis=2)
+    runs = (across < ((paper + darkest) / 2)[..., None]).sum(axis=2)[paper - darkest > 10]
+    if not runs.size:
+        return gray, None
+    k = 2 * int(np.ceil(np.median(runs))) + 1
+    band = np.zeros_like(gray)
+    for y in ys:
+        cv2.line(band, (0, int(round(y[0]))), (w - 1, int(round(y[-1]))), 1, 2 * reach + 1)
+    without = cv2.morphologyEx(gray, cv2.MORPH_CLOSE, np.ones((k, 1), np.uint8))
+    middles, slopes = (np.array(v) for v in zip(*lines))
+    slope = np.interp(np.arange(h) * f, middles, slopes).astype(np.float32)
+    down = slope[:, None] * (np.arange(w, dtype=np.float32) - w / 2)
+    return np.where(band > 0, without, gray), (down, float(np.median(np.diff(middles))) / f)
+
+
+def level_ruled(gray: np.ndarray, down: np.ndarray, gap: float) -> np.ndarray:
+    """A sheet of ruled paper with its lines level (they were `gap` apart), without what is far too thick for a
+    pen and taller than a line of text: the binding of the notebook or a dark thing beside it, which would fill
+    the gaps between the lines."""
+    gray = layout.shifted(gray, down, 255, cv2.INTER_CUBIC)
+    ink, k = _ink_mask(gray).astype(np.uint8), int(0.3 * gap) | 1
+    solid = cv2.morphologyEx(ink, cv2.MORPH_OPEN, np.ones((k, k), np.uint8))
+    n, label, st, _ = cv2.connectedComponentsWithStats(solid, connectivity=8)
+    tall = np.array([i > 0 and st[i, cv2.CC_STAT_HEIGHT] > gap for i in range(n)])
+    if tall.any():
+        solid = tall[label].astype(np.uint8)
+        gray[(cv2.dilate(solid, np.ones((2 * k + 1, 2 * k + 1), np.uint8)) & ink) > 0] = 255
+    return gray
 
 
 def clear_rules(gray: np.ndarray) -> np.ndarray:
@@ -1023,7 +1075,7 @@ def doubtful_lines(lines: list[dict]) -> list[bool]:
     something to compare with: a line that is probably not, and that the model could not read
     clearly either, is other text. Page numbers look odd to the filter too, but are read clearly."""
     sure = sum(l["_p"] is not None and l["_p"] >= SURE_AKSARA and l["conf"] >= 0.75 for l in lines)
-    return [sure >= SURE_LINES and l["_p"] is not None and l["_p"] < 0.5 and l["conf"] < 0.75 for l in lines]
+    return [sure >= SURE_LINES and l["_p"] is not None and l["_p"] < 0.7 and l["conf"] < 0.8 for l in lines]
 
 
 def noise_lines(lines: list[dict]) -> list[bool]:
@@ -1220,10 +1272,18 @@ def clean_page(gray: np.ndarray, mode: str, prep: tuple[str, ...]
                ) -> tuple[tuple, list[tuple[int, int]], np.ndarray | None, np.ndarray | None]:
     """The cleaned image (see prepare), the row spans of its lines, and the way back to the image that
     came in: how far its lines were bent, and the matrix if it was turned; the same for every script."""
-    page, down, back = prepare(gray, prep), None, None
+    page, ruled = prepare(gray, prep)
+    down = back = None
     if mode == "auto":
-        level, back = straighten(page[0])
-        level, down = unbend(level)
+        level = page[0]
+        if ruled is None:
+            level, back = straighten(level)
+            if back is not None and "frame" in prep:  # the lines of ruled paper are only found when they are nearly level
+                level, ruled = clear_ruling(level)
+        if ruled is None:
+            level, down = unbend(level)
+        else:
+            level, down = level_ruled(level, *ruled), ruled[0]
         page = (level, *page[1:])
     return page, find_lines(page[0], mode), down, back
 

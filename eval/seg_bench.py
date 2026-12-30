@@ -114,7 +114,7 @@ def main() -> None:
     ok_n, by_n, by_gap, by_cond, bad = 0, defaultdict(lambda: [0, 0]), defaultdict(lambda: [0, 0]), \
         defaultdict(lambda: [0, 0]), []
     for i, p in enumerate(pages):
-        g, fx, fy, _ = lens.prepare(p["img"], PREP)
+        (g, fx, fy, _), _ = lens.prepare(p["img"], PREP)
         spans = [(a0 + fy, b0 + fy) for a0, b0 in lens.find_lines(g, "auto")]
         good = len(spans) == p["n"]
         if good and p["cond"] == "clean":
@@ -137,7 +137,7 @@ def main() -> None:
         split = 0
         for m in man:
             g = cv2.imread(str(DATA / m["file"]), cv2.IMREAD_GRAYSCALE)
-            g, *_ = lens.prepare(g, PREP)
+            (g, *_), _ = lens.prepare(g, PREP)
             split += len(lens.find_lines(g, "auto")) > 1
         print(f"  NusaAksara {a.script} crops split into >1 line: {split}/{len(man)}")
 

@@ -182,3 +182,31 @@ def _bend_step(level: np.ndarray, edges: np.ndarray, middle: np.ndarray) -> tupl
         trust = np.sqrt(weight / (1 + (a @ step - b) ** 2))
         step = np.linalg.lstsq(np.vstack([a * trust[:, None], 0.05 * np.eye(7)]), np.concatenate([b * trust, np.zeros(7)]), rcond=None)[0]
     return step, float((np.abs(a @ step - b) < 1.5).mean())
+
+
+RULING = 6  # this many parallel lines at even distances are ruled paper
+
+
+def ruling(dark: np.ndarray) -> list[tuple[float, float]] | None:
+    """The printed lines of ruled paper, as (height in the middle, slope), or None. dark: how much darker than
+    what is above and below it each pixel is, at most SMALL pixels wide and high. Lines on other pages (tables,
+    underlines, a frame) are few or at uneven distances."""
+    w = dark.shape[1]
+    on = cv2.dilate((dark > 14).astype(np.uint8), np.ones((2, 1), np.uint8))
+    on = cv2.morphologyEx(on, cv2.MORPH_OPEN, np.ones((1, max(9, int(0.03 * w))), np.uint8))
+    found = cv2.HoughLinesP(on, 1, np.pi / 720, int(0.2 * w), minLineLength=0.35 * w, maxLineGap=0.12 * w)
+    if found is None:
+        return None
+    x0, y0, x1, y1 = found.reshape(-1, 4).astype(float).T
+    slope = (y1 - y0) / np.maximum(x1 - x0, 1)
+    middle = y0 + slope * (w / 2 - x0)
+    lines: list[tuple[float, float]] = []
+    for k in np.argsort(x0 - x1):  # the longest first
+        if abs(slope[k]) < 0.17 and all(abs(middle[k] - m) > 5 for m, _ in lines):
+            lines.append((float(middle[k]), float(slope[k])))
+    lines.sort()
+    gaps = np.diff([m for m, _ in lines])
+    if len(gaps) < RULING - 1:
+        return None
+    even = np.abs(gaps[1:] - gaps[:-1]) < 0.2 * np.minimum(gaps[1:], gaps[:-1])  # in perspective they change slowly
+    return lines if even.sum() >= max(RULING - 2, 0.5 * len(even)) else None
