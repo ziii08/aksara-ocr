@@ -17,7 +17,7 @@ async function send({ e = entry, image = photo, origin = page, path = "/correcti
 const out = {
   good: await send(), get: await send({ method: "GET" }), path: await send({ path: "/" }), stranger: await send({ origin: "https://evil.example" }),
   nowhere: await send({ origin: null }), big: await send({ length: 9e6 }), nojson: await send({ e: "{" }), noimage: await send({ image: null }),
-  notjpeg: await send({ image: Buffer.from("<html>") }), latin: await send({ e: { ...entry, truth: "abc" } }), script: await send({ e: { ...entry, script: "bali" } }),
+  notjpeg: await send({ image: Buffer.from("<html>") }), latin: await send({ e: { ...entry, truth: "abc" } }), script: await send({ e: { ...entry, script: "latin" } }),
   box: await send({ e: { ...entry, lines: [{ box: [1, 2, "x", 4], text: "" }] } }), long: await send({ e: { ...entry, truth: "ᮃ".repeat(7000) } }),
   fast: await send({ use: { ...env, LIMIT: { limit: async () => ({ success: false }) } } }),
   full: await send({ use: { ...env, CORRECTIONS: { put: async () => { throw new Error("limit"); } } } }),
