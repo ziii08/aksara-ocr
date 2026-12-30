@@ -7,6 +7,8 @@ from pathlib import Path
 
 import pytest
 
+from aksara_ocr.scripts import SCRIPTS
+
 ROOT = Path(__file__).resolve().parents[1]
 
 # in its own process: engine.py replaces the ai_edge_litert module
@@ -84,10 +86,12 @@ def test_every_text_is_in_the_table_in_both_languages():
     table = json.loads(html[start:end])
     code = html[:start] + html[end:] + "".join(
         (ROOT / "web" / n).read_text(encoding="utf-8") for n in ("engine.js", "worker.js", "send.js"))
+    code = code.replace("Aksara Lens", "")  # the name of the page, the same in both languages
+    assert set(SCRIPTS) <= set(table), "a script without a name in Lens"
     for key, t in table.items():
         assert set(t) == {"id", "en"} and t["id"] and t["en"], key
         assert sorted(re.findall(r"\{\w+\}", t["id"])) == sorted(re.findall(r"\{\w+\}", t["en"])), key
-        assert f'"{key}"' in code, f"{key} is not used"
+        assert f'"{key}"' in code or key in SCRIPTS, f"{key} is not used"
         if t["id"] != t["en"]:  # the whole Indonesian text as a string or an element's text
             text = r"[^\n]*?".join(map(re.escape, re.split(r"\{\w+\}", t["id"])))
             assert not re.search(rf"[>\"'`]{text}[<\"'`]", code), f"{t['id']!r} is written outside the table"
