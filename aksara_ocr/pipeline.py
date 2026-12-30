@@ -1562,25 +1562,29 @@ def _letters(text: str) -> int:
     return sum(unicodedata.category(c) == "Lo" and text[i - 1:i] != "\uA9C0" for i, c in enumerate(text))
 
 
-def mix_scripts(main: dict, other: dict) -> dict:
+def mix_scripts(main: dict, *others: dict) -> dict:
     """Pages that mix the scripts (a Sundanese caption under Javanese text, bilingual signs): the page
-    goes to the more confident model, and a line goes to the other model when that model reads it
-    far more confidently (PER_LINE_MARGIN) or when only that model kept it. Both runs share the page
+    goes to the most confident model, and a line goes to another model when that model reads it
+    far more confidently (PER_LINE_MARGIN) or when only that model kept it. All runs share the page
     cleanup and line finding, so lines match by their box."""
-    by_box = {tuple(line["box"][1::2]): line for line in other["lines"]}
+    by_box: dict[tuple, list[dict]] = {}
+    for other in others:
+        for line in other["lines"]:
+            by_box.setdefault(tuple(line["box"][1::2]), []).append({**line, "script": other["script"]})
     lines, switched = [], 0
     for line in main["lines"]:
-        alt = by_box.pop(tuple(line["box"][1::2]), None)
-        if alt and alt["text"] and alt["conf"] - line["conf"] >= PER_LINE_MARGIN \
-                and (alt["aksara"] or 0) >= (line["aksara"] or 0):
-            lines.append({**alt, "script": other["script"]})
+        better = [alt for alt in by_box.pop(tuple(line["box"][1::2]), [])
+                  if alt["text"] and alt["conf"] - line["conf"] >= PER_LINE_MARGIN
+                  and (alt["aksara"] or 0) >= (line["aksara"] or 0)]
+        if better:
+            lines.append(max(better, key=lambda alt: alt["conf"]))
             switched += 1
         else:
             lines.append({**line, "script": main["script"]})
     # lines the main model's filters dropped but the other model kept with confidence
     # (a shorter one is nearly always a scrap of Latin text or a picture)
-    extra = [{**line, "script": other["script"]} for line in by_box.values()
-             if line["conf"] >= 0.75 and _letters(line["text"]) >= MIN_EXTRA_LETTERS]
+    left = (max(kept, key=lambda line: line["conf"]) for kept in by_box.values())
+    extra = [line for line in left if line["conf"] >= 0.75 and _letters(line["text"]) >= MIN_EXTRA_LETTERS]
     if not switched and not extra:
         return main
     lines = sorted(lines + extra, key=lambda l: l["box"][1])
@@ -1604,15 +1608,15 @@ def unsure(res: dict) -> bool:
 
 def read_page(gray: np.ndarray, script: str, scripts: list[str], set_key: str, mode: str, prep: tuple[str, ...],
               only_aksara: bool, debug: bool) -> dict:
-    """Clean the page once and read it; script "auto" runs both models and keeps the more confident reading."""
+    """Clean the page once and read it; script "auto" runs every model and keeps the most confident reading."""
     cands = run_pipelines(gray, [s for s in SCRIPTS if s in scripts] if script == "auto" else [script], set_key, mode,
                           debug, prep, only_aksara)
     if script != "auto":
         return cands[0]
     res = next((r for r in cands if r.pop("main", False)), None) or max(cands, key=lambda r: r["conf"])
     res["auto"] = {r["script"]: r["conf"] for r in cands}
-    if PER_LINE_SCRIPT and len(cands) == 2:
-        res = mix_scripts(res, next(r for r in cands if r is not res))
+    if PER_LINE_SCRIPT:
+        res = mix_scripts(res, *(r for r in cands if r is not res))
     return res
 
 
@@ -1674,8 +1678,8 @@ def read_any_angle(gray: np.ndarray, script: str, scripts: list[str], set_key: s
 def ocr_image(gray: np.ndarray, script: str = "auto", set_key: str | None = None, mode: str = DEFAULT_MODE,
               prep: tuple[str, ...] = DEFAULT_PREP, only_aksara: bool = True, debug: bool = False,
               crop: dict | None = None) -> dict:
-    """OCR a grayscale image. crop = {x, y, w, h} in image pixels. script "auto" runs both models
-    and keeps the more confident reading. A sheet of paper or a screen in the photo is found first and laid flat;
+    """OCR a grayscale image. crop = {x, y, w, h} in image pixels. script "auto" runs every model
+    and keeps the most confident reading. A sheet of paper or a screen in the photo is found first and laid flat;
     text at any angle is turned level. Boxes in the result are in image coordinates; "turn" is the clockwise angle
     in degrees by which to turn each about its centre to lie on the text."""
     from .models import available_sets_map, default_set
