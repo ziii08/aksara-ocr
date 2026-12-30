@@ -71,10 +71,7 @@ def _score(job: tuple[str, str, bytes]) -> dict:
     vocab = ScriptVocab(_ocr[0].script)
     gt, readings, logs = CLUSTER.findall(text), [], []
     for ocr in _ocr:
-        x = ocr.preprocess(gray).reshape(1, ocr.h, ocr.w, 1).astype(np.float32) / 255.0
-        ocr.it.set_tensor(ocr.inp["index"], x)
-        ocr.it.invoke()
-        probs = ocr.it.get_tensor(ocr.out["index"])[0]
+        probs = ocr.probs(ocr.preprocess(gray))
         path, _ = pipeline.read_labels(ocr, probs)
         readings.append(CLUSTER.findall("".join(ocr.to_unicode([ocr.labels[i] for i, _ in path]).split())))
         logs.append(np.log(np.maximum(probs, 1e-12)))

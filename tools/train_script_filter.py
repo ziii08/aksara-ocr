@@ -55,10 +55,7 @@ def latin_texts(rnd):
 
 
 def sample_features(ocr, script, canvas):
-    with lens._lock:
-        ocr.it.set_tensor(ocr.inp["index"], canvas.reshape(1, ocr.h, ocr.w, 1).astype(np.float32) / 255.0)
-        ocr.it.invoke()
-        probs = ocr.it.get_tensor(ocr.out["index"])[0].copy()
+    probs = ocr.probs(canvas)
     ids = probs.argmax(axis=1)
     labels = [ocr.labels[i] for t, i in enumerate(ids) if i != ocr.blank and i < len(ocr.labels) and (t == 0 or i != ids[t - 1])]
     return sf.features(script, canvas, probs, ocr.blank, labels)

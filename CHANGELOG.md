@@ -8,6 +8,8 @@ versions follow [Semantic Versioning](https://semver.org/) for the code and the 
 
 ### Changed
 - Lens also asks about the second of two equal punctuation marks (꧉꧉): it is more often one mark read twice.
+- Faster, with the same readings: up to four lines are read at the same time, and once two lines have told the script
+  the other model reads only the doubtful lines (43% fewer readings on book pages).
 
 ### Fixed
 - Lens on your own computer kept using the model that was current when a setting was last changed. It now goes over to

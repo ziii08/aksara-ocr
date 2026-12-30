@@ -8,7 +8,6 @@ from __future__ import annotations
 import base64
 import unicodedata
 from functools import cache
-from threading import Lock
 
 import cv2
 import numpy as np
@@ -17,10 +16,8 @@ from . import decode, layout, script_filter
 from .measure import per_image, remember, round_morphology
 from .models import get_model
 from .orthography import ALL_MARKS, JAWA_BASE, JAWA_HAS_VOWEL, RULES
-from .recognizer import OCR, background_is_bright, ink_box, otsu_threshold
+from .recognizer import OCR, background_is_bright, ink_box, otsu_threshold, read_lines
 from .scripts import SCRIPTS
-
-_lock = Lock()  # TFLite interpreters are not thread-safe
 
 MAX_SIDE = 2000          # downscale big phone photos before segmentation
 JUNK_CONF = 0.45         # auto mode: a line read this unsure next to good lines is noise, not text ...
@@ -34,6 +31,7 @@ WORD_SPACE_GAP = 0.35    # gap between chunks >= this * line height -> word spac
 DEFAULT_PREP = ("focus", "frame", "dots", "light")
 PER_LINE_SCRIPT = True  # script "auto": a line may go to the other model (mix_scripts)
 PER_LINE_MARGIN = 0.15  # ... when that model is this much more confident
+PROBE_LINES = 2  # script "auto": so many clear lines tell the script of the page (run_pipelines)
 MIN_EXTRA_LETTERS = 3   # ... and a line only that model kept is added if it has this many letters
 ORTHO_DECODE = True     # re-read lines whose greedy reading cannot be written (decode.constrained_beam)
 DEFAULT_MODE = "auto"    # whole line at once; only very long lines are cut (see split_long_line)
@@ -488,12 +486,12 @@ def read_labels(ocr: OCR, probs: np.ndarray, ortho: bool | None = None) -> tuple
     return fixed, True
 
 
-def recognize(ocr: OCR, crop: np.ndarray, want_debug: bool) -> dict:
-    x = ocr.preprocess(crop)
-    with _lock:
-        ocr.it.set_tensor(ocr.inp["index"], x.reshape(1, ocr.h, ocr.w, 1).astype(np.float32) / 255.0)
-        ocr.it.invoke()
-        probs = ocr.it.get_tensor(ocr.out["index"])[0].copy()
+def recognize(ocr: OCR, crop: np.ndarray, want_debug: bool, read: tuple[np.ndarray, np.ndarray] | None = None) -> dict:
+    """read: model input and output, when the crop was read already."""
+    x, probs = read or (None, None)
+    if x is None:
+        x = ocr.preprocess(crop)
+        probs = ocr.probs(x)
     path, changed = read_labels(ocr, probs)
     ids = probs.argmax(axis=1)
     labels = [ocr.labels[i] for i, _ in path]
@@ -1216,17 +1214,41 @@ def clean_page(gray: np.ndarray, mode: str, prep: tuple[str, ...]
     return page, find_lines(page[0], mode), down, back
 
 
-def seam_has_space(ocr: OCR, line: np.ndarray, left: int, right: int) -> bool:
+def _seam(line: np.ndarray, left: int, right: int) -> tuple[int, int]:
+    h, w = line.shape
+    return max(0, left - 3 * h), min(w, right + 3 * h)
+
+
+def _read_seams(ocr: OCR, lines: list, reads: dict[int, list]) -> dict[tuple[int, int, int], tuple]:
+    """What seam_has_space will ask the model about these lines, read at once: (line, left, right) -> input, output."""
+    work = {}
+    for n, pieces in reads.items():
+        line, spans = lines[n]
+        before = None  # right edge of the ink in the last piece with any, and whether it ends in a space
+        for (a, b), (_, probs) in zip(spans, pieces) if len(spans) > 1 else ():
+            ink = ink_extent(line[:, a:b])
+            path = [ocr.labels[i] for i, _ in decode.greedy(probs, ocr.blank, len(ocr.labels))]
+            if ink is None:
+                continue
+            left, right = before, a + ink[0]
+            before = a + ink[1] if path[-1:] != ["space"] else None
+            if left is not None and path[:1] != ["space"]:
+                u, v = _seam(line, left, right)
+                work[n, left, right] = ocr.preprocess(line[:, u:v])
+    return {k: (x, probs) for (k, x), probs in zip(work.items(), read_lines((ocr, x) for x in work.values()))}
+
+
+def seam_has_space(ocr: OCR, line: np.ndarray, left: int, right: int, read: tuple | None = None) -> bool:
     """Is there a word space between two chunks of a line (Sundanese)? Cuts are placed in the widest
     gaps, i.e. mostly word spaces, and once cut the model cannot see the space. Read the line
     again around the cut (3 line heights each side) and look for a space the model places
     between the two chunks' ink. eval/space_bench.py (80 long lines, 44 with letters right):
     exact with spaces 3 -> 43.
-    Falls back to the gap width when that read gives no positions."""
-    h, w = line.shape
-    a, b = max(0, left - 3 * h), min(w, right + 3 * h)
+    Falls back to the gap width when that read gives no positions. read: see recognize."""
+    h = line.shape[0]
+    a, b = _seam(line, left, right)
     win = line[:, a:b]
-    r = recognize(ocr, win, False)
+    r = recognize(ocr, win, False, read)
     to_crop = canvas_to_crop(ocr, win)
     if r["steps"] is None or to_crop is None:
         return right - left - 1 >= WORD_SPACE_GAP * h  # blank columns between the inks
@@ -1235,27 +1257,106 @@ def seam_has_space(ocr: OCR, line: np.ndarray, left: int, right: int) -> bool:
                for lab, x in zip(r["labels"], r["steps"]))
 
 
-def run_pipeline(gray: np.ndarray, script: str, set_key: str, mode: str, debug: bool,
-                 prep: tuple[str, ...] = (), only_aksara: bool = True, page: tuple | None = None) -> dict:
-    """page = clean_page(gray, mode, prep) when it is already known (both scripts read the same page)."""
-    (gray, fx, fy, dotted), spans_y, down, back = page or clean_page(gray, mode, prep)
-    ocr = get_model(set_key, script)
-    lines_out, all_lines_text = [], []
+def page_lines(page: tuple, mode: str, width: int) -> list[tuple[np.ndarray, list[tuple[int, int]]]]:
+    """Each line of a cleaned page and the pieces in which a model with inputs of this width reads it."""
+    (gray, _, _, dotted), spans_y, _, _ = page
+    out = []
     for (y0, y1) in spans_y:
         line = gray[y0:y1, :]
         if dotted:  # what is left of a dotted background; on clean images this would eat real marks
             line = remove_specks(line)
         spans = chunks_with_boxes(line) if mode == "app" else \
-            split_long_line(line, MAX_LINE_ASPECT * ocr.w / 512) if mode == "auto" else [(0, line.shape[1])]
+            split_long_line(line, MAX_LINE_ASPECT * width / 512) if mode == "auto" else [(0, line.shape[1])]
+        out.append((line, spans))
+    return out
+
+
+def run_pipelines(gray: np.ndarray, scripts: list[str], set_key: str, mode: str, debug: bool,
+                  prep: tuple[str, ...] = (), only_aksara: bool = True) -> list[dict]:
+    """Clean the page once, and read its lines in each script, several at the same time.
+
+    Two lines mostly tell the script. The other models then read only the lines that may still go to them (see
+    mix_scripts): those that the model of that script is unsure of or takes for no text at all."""
+    page = clean_page(gray, mode, prep)
+    ocrs = [get_model(set_key, s) for s in scripts]
+    lines = {w: page_lines(page, mode, w) for w in {ocr.w for ocr in ocrs}}
+    inputs = {size: [[ocr.preprocess(line[:, a:b]) for a, b in spans] for line, spans in lines[ocr.w]]
+              for size, ocr in {(ocr.h, ocr.w): ocr for ocr in ocrs}.items()}
+    reads: list[dict[int, list]] = [{} for _ in ocrs]  # of each model: line -> model input and output of its pieces
+
+    def read(work: list[tuple[int, int]]) -> None:
+        work = [(m, n) for m, n in work if n not in reads[m]]
+        pieces = [(m, n, x) for m, n in work for x in inputs[ocrs[m].h, ocrs[m].w][n]]
+        for m, n in work:
+            reads[m][n] = []
+        for (m, n, x), probs in zip(pieces, read_lines((ocrs[m], x) for m, _, x in pieces)):
+            reads[m][n].append((x, probs))
+
+    def result(m: int) -> dict:
+        return _put_together(ocrs[m], page, lines[ocrs[m].w], reads[m], debug, mode, only_aksara)
+
+    def results() -> list[dict]:
+        out = [main if m == best else result(m) for m in range(len(ocrs))]
+        for line in (line for r in out for line in r["lines"]):
+            del line["_row"]
+        return out
+
+    best, main = None, {}
+    everything = range(len(page[1]))
+    if len(ocrs) > 1 and mode == "auto" and PER_LINE_SCRIPT:
+        some, clear, enough = inputs[ocrs[0].h, ocrs[0].w], [], max(1, min(PROBE_LINES, len(everything)))
+        # the largest text first: small lines are often Latin captions, which no model is sure of
+        largest = sorted(everything, key=lambda n: -np.subtract(*page[1][n][::-1])
+                         * sum(np.count_nonzero(x.any(axis=0)) for x in some[n]))
+        while len(clear) < enough and largest:
+            now, largest = largest[:PROBE_LINES], largest[PROBE_LINES:]
+            read([(m, n) for m in range(len(ocrs)) for n in now])
+            for n in now:
+                sure = [float(np.mean([_confidence(ocr, probs) for _, probs in of[n]])) for ocr, of in zip(ocrs, reads)]
+                first, second = sorted(sure, reverse=True)[:2]
+                if first >= 0.9 and first - second >= 2 * PER_LINE_MARGIN:
+                    clear.append(sure.index(first))
+        if len(clear) >= enough and len(set(clear)) == 1:
+            best = clear[0]
+            read([(best, n) for n in everything])
+            main = result(best)
+            settled = {line["_row"] for line in main["lines"] if line["conf"] > 1 - PER_LINE_MARGIN}
+            open_lines = [n for n in everything if n not in settled]
+            read([(m, n) for m in range(len(ocrs)) if m != best for n in open_lines])
+            reads = [{n: of[n] for n in open_lines} for of in reads]
+            main["main"] = True
+            return results()
+    read([(m, n) for m in range(len(ocrs)) for n in everything])
+    return results()
+
+
+def _confidence(ocr: OCR, probs: np.ndarray) -> float:
+    path = decode.greedy(probs, ocr.blank, len(ocr.labels))
+    return float(np.mean([probs[t, i] for i, t in path])) if path else 0.0
+
+
+def run_pipeline(gray: np.ndarray, script: str, set_key: str, mode: str, debug: bool,
+                 prep: tuple[str, ...] = (), only_aksara: bool = True) -> dict:
+    return run_pipelines(gray, [script], set_key, mode, debug, prep, only_aksara)[0]
+
+
+def _put_together(ocr: OCR, page: tuple, lines: list[tuple[np.ndarray, list[tuple[int, int]]]],
+                  reads: dict[int, list], debug: bool, mode: str, only_aksara: bool) -> dict:
+    """What one model makes of the lines in reads: model input and output of each piece of a line."""
+    (gray, fx, fy, _), spans_y, down, back = page
+    script, seams = ocr.script, _read_seams(ocr, lines, reads) if SCRIPTS[ocr.script].word_spaces else {}
+    lines_out, all_lines_text = [], []
+    for n in sorted(reads):
+        (y0, y1), (line, spans), read = spans_y[n], lines[n], iter(reads[n])
         chunk_out, labels_line, prev_right, xs_line, low = [], [], None, [], {}
         for (cx0, cx1) in spans:
             crop = line[:, cx0:cx1]
-            r = recognize(ocr, crop, debug)
+            r = recognize(ocr, crop, debug, next(read))
             ext = ink_extent(crop)
             if SCRIPTS[script].word_spaces and prev_right is not None and ext is not None and labels_line \
                     and labels_line[-1] != "space" and (not r["labels"] or r["labels"][0] != "space"):
                 nxt = cx0 + ext[0]
-                if seam_has_space(ocr, line, prev_right, nxt):
+                if seam_has_space(ocr, line, prev_right, nxt, seams.get((n, prev_right, nxt))):
                     labels_line.append("space")
                     xs_line.append((prev_right + nxt) / 2)
             if ext is not None:
@@ -1282,7 +1383,7 @@ def run_pipeline(gray: np.ndarray, script: str, set_key: str, mode: str, debug: 
         feats = [(f, n) for f, n in feats if f is not None]
         p_aksara = script_filter.aksara_probability(script, [f for f, _ in feats], [n for _, n in feats],
                                                     ocr.model_dir)
-        out_line = {"box": [0, y0, gray.shape[1], y1 - y0], "text": text, "_p": p_aksara, "_n": len(labels_line),
+        out_line = {"box": [0, y0, gray.shape[1], y1 - y0], "text": text, "_p": p_aksara, "_n": len(labels_line), "_row": n,
                     "aksara": None if p_aksara is None else round(p_aksara, 3),
                     "conf": round(float(np.mean(confs)), 3) if confs else 0.0, "chunks": chunk_out}
         inks = [c["ink"] for c in chunk_out if "ink" in c]
@@ -1428,11 +1529,11 @@ def unsure(res: dict) -> bool:
 def read_page(gray: np.ndarray, script: str, scripts: list[str], set_key: str, mode: str, prep: tuple[str, ...],
               only_aksara: bool, debug: bool) -> dict:
     """Clean the page once and read it; script "auto" runs both models and keeps the more confident reading."""
+    cands = run_pipelines(gray, [s for s in SCRIPTS if s in scripts] if script == "auto" else [script], set_key, mode,
+                          debug, prep, only_aksara)
     if script != "auto":
-        return run_pipeline(gray, script, set_key, mode, debug, prep, only_aksara)
-    page = clean_page(gray, mode, prep)
-    cands = [run_pipeline(gray, s, set_key, mode, debug, prep, only_aksara, page) for s in SCRIPTS if s in scripts]
-    res = max(cands, key=lambda r: r["conf"])
+        return cands[0]
+    res = next((r for r in cands if r.pop("main", False)), None) or max(cands, key=lambda r: r["conf"])
     res["auto"] = {r["script"]: r["conf"] for r in cands}
     if PER_LINE_SCRIPT and len(cands) == 2:
         res = mix_scripts(res, next(r for r in cands if r is not res))

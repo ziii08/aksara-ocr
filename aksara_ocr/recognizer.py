@@ -3,8 +3,10 @@ segmentation, kept as the "app" baseline mode of the evaluator."""
 from __future__ import annotations
 
 import json
-from collections.abc import Sequence
-from functools import cached_property
+import os
+from collections.abc import Iterable, Sequence
+from concurrent.futures import ThreadPoolExecutor
+from functools import cached_property, lru_cache
 from pathlib import Path
 
 import cv2
@@ -166,6 +168,7 @@ def ink_box(gray: np.ndarray) -> tuple[np.ndarray, int, int, int, int] | None:
     return binary, max(0, x - 4), max(0, y - 4), min(gray.shape[1], x + w + 4), min(gray.shape[0], y + h + 4)
 
 
+@per_image
 def model_input(gray: np.ndarray, height: int, width: int) -> np.ndarray:
     """The line scaled into the middle of a height x width canvas, white ink on black."""
     canvas = np.zeros((height, width), dtype=np.uint8)
@@ -184,6 +187,24 @@ def model_input(gray: np.ndarray, height: int, width: int) -> np.ndarray:
 
 
 # --------------------------------------------------------------------------- model
+# Lines read at the same time. More threads for one line do not help (its LSTM goes step by step: 209 ms with four,
+# 220 ms with one on a Snapdragon 680), but four lines at once take 79-131 ms each.
+WORKERS = min(4, os.cpu_count() or 1)
+
+
+@lru_cache(maxsize=1)
+def _workers(n: int) -> ThreadPoolExecutor:
+    return ThreadPoolExecutor(n, "read")
+
+
+def read_lines(work: Iterable[tuple[OCR, np.ndarray]]) -> list[np.ndarray]:
+    """OCR.probs for each (model, model input), several at once."""
+    work = list(work)
+    if WORKERS < 2 or len(work) < 2:
+        return [ocr.probs(x) for ocr, x in work]
+    return list(_workers(WORKERS).map(lambda job: job[0].probs(job[1]), work))
+
+
 class OCR:
     def __init__(self, script: str, models: Path | str):
         models = Path(models)
@@ -194,11 +215,16 @@ class OCR:
         self.label_to_char = dict(data.get("label_to_char", {}))
         self.blank = len(self.labels)
         self.vocab = {c for v in self.label_to_char.values() for c in clean(v)}
-        self.it = Interpreter(model_path=str(models / f"aksara_{script}_ocr.tflite"))
-        self.it.allocate_tensors()
+        self.it = self._interpreter()
         self.inp = self.it.get_input_details()[0]
         self.out = self.it.get_output_details()[0]
         _, self.h, self.w, _ = (int(x) for x in self.inp["shape"])
+        self.idle = [self.it]  # an interpreter reads one line at a time: each thread takes one that is free
+
+    def _interpreter(self) -> Interpreter:
+        it = Interpreter(model_path=str(self.model_dir / f"aksara_{self.script}_ocr.tflite"))
+        it.allocate_tensors()
+        return it
 
     @property
     def early(self) -> frozenset[str]:
@@ -208,13 +234,22 @@ class OCR:
         """Same as TFLiteOCR.preprocess_line in current_model_regression_eval.py."""
         return model_input(gray, self.h, self.w)
 
+    def probs(self, x: np.ndarray) -> np.ndarray:
+        """What the model makes of a model input (see preprocess): a row per step, a column per label."""
+        try:
+            it = self.idle.pop()
+        except IndexError:
+            it = self._interpreter()
+        try:
+            it.set_tensor(self.inp["index"], x.reshape(1, self.h, self.w, 1).astype(np.float32) / 255.0)
+            it.invoke()
+            return it.get_tensor(self.out["index"])[0].copy()
+        finally:
+            self.idle.append(it)
+
     def predict(self, gray: np.ndarray) -> list[str]:
-        x = self.preprocess(gray).reshape(1, self.h, self.w, 1).astype(np.float32) / 255.0
-        self.it.set_tensor(self.inp["index"], x)
-        self.it.invoke()
-        out = self.it.get_tensor(self.out["index"])[0]
         res, prev = [], -1
-        for idx in out.argmax(axis=1):
+        for idx in self.probs(self.preprocess(gray)).argmax(axis=1):
             idx = int(idx)
             if idx != self.blank and idx != prev and idx < len(self.labels):
                 res.append(self.labels[idx])
