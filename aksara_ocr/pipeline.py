@@ -1276,6 +1276,76 @@ def text_direction(points: np.ndarray, size: float) -> float:
     return float(best) if abs(best) > MAX_TILT and sharpness(best) >= TURN_GAIN * level else 0.0
 
 
+PLANE_GAIN = 1.05  # how much more must be read once the text is laid flat (text_plane)
+LEAN_LEAST = 0.15  # see text_plane(): share by which the letters at the ends differ from those in the middle
+
+
+def _gathered(values: np.ndarray, step: float) -> float:
+    """How well values, the rows or columns of ink, gather in few bins of width step. The root keeps one heavy
+    slanting stroke, as in a full stop, from deciding for all letters."""
+    at = values / step
+    return -float(np.sqrt(np.bincount((at - at.min()).astype(int))).sum())
+
+
+def text_plane(gray: np.ndarray) -> np.ndarray | None:
+    """The matrix that lays text flat that was photographed from the side, so that its letters get smaller towards
+    one end; None when they do not. For a photo that shows no edges of the paper (find_page). Seen from the side,
+    a letter's height grows evenly along the line: a straight line through the heights of all shapes tells the
+    slant. Then the lines are levelled and the upright strokes set upright, at each end by its own amount."""
+    st = _ink_parts(gray)[1:]
+    body = _letter_height(gray)
+    x, tall = st[:, 0] + st[:, 2] / 2, st[:, 3].astype(float)
+    letter = (tall > 0.35 * body) & (tall < 3 * body) & (st[:, 2] > 0.35 * body) & (st[:, 2] < 6 * body)
+    box, x, tall = st[letter], x[letter], tall[letter]
+    if x.size < 8 or np.ptp(x) < 6 * body:
+        return None
+    middle, half = (x.min() + x.max()) / 2, np.ptp(x) / 2
+    a, weight = np.stack([np.ones(x.size), (x - middle) / half], axis=1), np.ones(x.size)
+    for _ in range(12):  # least absolute differences: letters with a tail are twice as tall as others
+        size, grow = np.linalg.lstsq(a * weight[:, None], tall * weight, rcond=None)[0]
+        fit = np.maximum(a @ (size, grow), 0.2 * body)
+        weight = 1 / np.sqrt(np.maximum(np.abs(tall - fit) / fit, 0.03)) / fit
+    lean = float(np.clip(grow / size, -0.6, 0.6))
+    if abs(lean) < LEAN_LEAST:
+        return None
+    level = float(np.median(box[:, 1] + box[:, 3] / 2))
+    y0, y1 = box[:, 1].min(), (box[:, 1] + box[:, 3]).max()
+    v, u = np.nonzero(_ink_mask(gray)[y0:y1, box[:, 0].min():(box[:, 0] + box[:, 2]).max()])
+    if u.size > 8000:
+        few = np.random.default_rng(0).choice(u.size, 8000, replace=False)
+        u, v = u[few], v[few]
+    u, v = u + box[:, 0].min() - middle, v + y0 - level
+    k = 1 + lean / half * u
+    u, v = u / k, v / k
+    step = max(1.0, body / 12)
+    tilt = float(max(np.arange(-0.2, 0.201, 0.005), key=lambda t: _gathered(v + t * u, step)))
+    v = v + tilt * u
+    side = v * u / np.abs(u).max()
+    skew = turn = 0.0
+    for ways in (np.arange(-0.8, 0.81, 0.1), np.arange(-0.08, 0.081, 0.04)):
+        skew, turn = max(((skew + a, turn + b) for a in ways for b in ways), key=lambda w: _gathered(u + w[0] * v + w[1] * side, step))
+    turn = float(turn / np.abs(u).max())
+    flat = np.array([[1, skew, 0], [0, 1, 0], [0, -turn, 1.0]]) @ np.array([[1, 0, 0], [tilt, 1, 0], [lean / half, 0, 1.0]]) \
+        @ np.array([[1, 0, -middle], [0, 1, -level], [0, 0, 1.0]])
+    x0, x1 = box[:, 0].min() - body, (box[:, 0] + box[:, 2]).max() + body
+    corners = flat @ np.array([[x0, x0, x1, x1], [y0 - body, y1 + body, y0 - body, y1 + body], [1, 1, 1, 1.0]])
+    if corners[2].min() < 0.1:
+        return None
+    left, top = (corners[:2] / corners[2]).min(axis=1)
+    return np.array([[1, 0, body - left], [0, 1, body - top], [0, 0, 1.0]]) @ flat
+
+
+def lay_text_flat(gray: np.ndarray, flat: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """The image seen straight from above (see text_plane), and the matrix that takes points back."""
+    h, w = gray.shape
+    back = np.linalg.inv(flat)
+    ends = flat @ np.array([[0, 0, w, w], [0, h, 0, h], [1, 1, 1, 1.0]])
+    ends = ends[:2] / np.maximum(ends[2], 0.2)
+    nw, nh = (int(v) for v in np.clip(ends.max(axis=1), 50, 2 * max(h, w)))
+    fill = int(np.median(np.concatenate([gray[0], gray[-1], gray[:, 0], gray[:, -1]])))
+    return cv2.warpPerspective(gray, flat, (nw, nh), flags=cv2.INTER_CUBIC, borderValue=fill), back / back[2, 2]
+
+
 def turn_image(gray: np.ndarray, angle: float, fill: int | None = None) -> tuple[np.ndarray, np.ndarray]:
     """The whole image turned back by angle, on a canvas that holds all of it, and the matrix that takes
     points back. The new corners get the brightness fill, by default that of the image border."""
@@ -1726,6 +1796,16 @@ def read_any_angle(gray: np.ndarray, script: str, scripts: list[str], set_key: s
                         b[:] = [v / f for v in b]
                         _move_box(b, back)
                 other["turn"] += angle
+                res = other
+        plane = text_plane(small) if abs(res["turn"]) <= 2 * MAX_TILT else None
+        if plane is not None:
+            flat, back = lay_text_flat(small, plane)
+            other = read_page(flat, script, scripts, set_key, mode, prep, only_aksara, debug)
+            if _amount_read(other) > PLANE_GAIN * _amount_read(res):
+                _from_page(other, back)
+                for line in other["lines"]:
+                    for b in _boxes(line):
+                        b[:] = [v / f for v in b]
                 res = other
     for line in res["lines"]:
         for b in _boxes(line):
