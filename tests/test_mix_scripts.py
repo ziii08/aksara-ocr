@@ -3,7 +3,7 @@ from aksara_ocr.pipeline import mix_scripts
 
 
 def line(y, text, conf=0.95):
-    return {"box": [0, y, 100, 20], "text": text, "conf": conf, "aksara": 0.9}
+    return {"_row": y, "box": [0, y, 100, 20], "text": text, "conf": conf, "aksara": 0.9}
 
 
 def page(script, *lines):

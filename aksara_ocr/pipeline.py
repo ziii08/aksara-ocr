@@ -1181,6 +1181,22 @@ def find_lines(gray: np.ndarray, mode: str) -> list[tuple[int, int]]:
     return settle_marks(gray, drop_thin_strips(gray, join_mark_rows(gray, spans_y)))
 
 
+def find_blocks(gray: np.ndarray, mode: str) -> list[tuple[int, int, int, int]]:
+    """Rows and columns (top, bottom, left, right) of the text lines in reading order: column by column where the
+    page has columns (layout.blocks), else over the whole width."""
+    h, w = gray.shape
+    parts = None
+    if mode == "auto" and min(h, w) >= PAGE_MIN:
+        ink, f = _small_ink(gray)
+        parts = layout.blocks(ink, f * _letter_height(gray))
+    if parts is None:
+        return [(a, b, 0, w) for a, b in find_lines(gray, mode)]
+    out = []
+    for x0, x1, y0, y1 in (np.round(np.array(parts) / f).astype(int).tolist()):
+        out += [(y0 + a, y0 + b, x0, min(x1, w)) for a, b in find_lines(gray[y0:y1, x0:x1].copy(), mode)]
+    return out
+
+
 MAX_TILT, MIN_TILT, TILT_GAIN = 6.0, 0.75, 1.15  # degrees, degrees, how much sharper the rows must get
 
 
@@ -1274,8 +1290,8 @@ def turn_image(gray: np.ndarray, angle: float, fill: int | None = None) -> tuple
 
 
 def clean_page(gray: np.ndarray, mode: str, prep: tuple[str, ...]
-               ) -> tuple[tuple, list[tuple[int, int]], np.ndarray | None, np.ndarray | None]:
-    """The cleaned image (see prepare), the row spans of its lines, and the way back to the image that
+               ) -> tuple[tuple, list[tuple[int, int, int, int]], np.ndarray | None, np.ndarray | None]:
+    """The cleaned image (see prepare), where its lines are (see find_blocks), and the way back to the image that
     came in: how far its lines were bent, and the matrix if it was turned; the same for every script."""
     page, ruled = prepare(gray, prep)
     down = back = None
@@ -1290,7 +1306,7 @@ def clean_page(gray: np.ndarray, mode: str, prep: tuple[str, ...]
         else:
             level, down = level_ruled(level, *ruled), ruled[0]
         page = (level, *page[1:])
-    return page, find_lines(page[0], mode), down, back
+    return page, find_blocks(page[0], mode), down, back
 
 
 def _seam(line: np.ndarray, left: int, right: int) -> tuple[int, int]:
@@ -1338,10 +1354,10 @@ def seam_has_space(ocr: OCR, line: np.ndarray, left: int, right: int, read: tupl
 
 def page_lines(page: tuple, mode: str, width: int) -> list[tuple[np.ndarray, list[tuple[int, int]]]]:
     """Each line of a cleaned page and the pieces in which a model with inputs of this width reads it."""
-    (gray, _, _, dotted), spans_y, _, _ = page
+    (gray, _, _, dotted), where, _, _ = page
     out = []
-    for (y0, y1) in spans_y:
-        line = gray[y0:y1, :]
+    for y0, y1, x0, x1 in where:
+        line = gray[y0:y1, x0:x1]
         if dotted:  # what is left of a dotted background; on clean images this would eat real marks
             line = remove_specks(line)
         spans = chunks_with_boxes(line) if mode == "app" else \
@@ -1375,17 +1391,14 @@ def run_pipelines(gray: np.ndarray, scripts: list[str], set_key: str, mode: str,
         return _put_together(ocrs[m], page, lines[ocrs[m].w], reads[m], debug, mode, only_aksara)
 
     def results() -> list[dict]:
-        out = [main if m == best else result(m) for m in range(len(ocrs))]
-        for line in (line for r in out for line in r["lines"]):
-            del line["_row"]
-        return out
+        return [main if m == best else result(m) for m in range(len(ocrs))]
 
     best, main = None, {}
     everything = range(len(page[1]))
     if len(ocrs) > 1 and mode == "auto" and PER_LINE_SCRIPT:
         some, clear, enough = inputs[ocrs[0].h, ocrs[0].w], [], max(1, min(PROBE_LINES, len(everything)))
         # the largest text first: small lines are often Latin captions, which no model is sure of
-        largest = sorted(everything, key=lambda n: -np.subtract(*page[1][n][::-1])
+        largest = sorted(everything, key=lambda n: (page[1][n][0] - page[1][n][1])
                          * sum(np.count_nonzero(x.any(axis=0)) for x in some[n]))
         while len(clear) < enough and largest:
             now, largest = largest[:PROBE_LINES], largest[PROBE_LINES:]
@@ -1446,17 +1459,24 @@ def _clear_script(scripts: list[str], readings: list[tuple[float, str]]) -> int 
 
 def run_pipeline(gray: np.ndarray, script: str, set_key: str, mode: str, debug: bool,
                  prep: tuple[str, ...] = (), only_aksara: bool = True) -> dict:
-    return run_pipelines(gray, [script], set_key, mode, debug, prep, only_aksara)[0]
+    return _without_rows(run_pipelines(gray, [script], set_key, mode, debug, prep, only_aksara)[0])
+
+
+def _without_rows(res: dict) -> dict:
+    """The result without the number that says which line of the page each of its lines is."""
+    for line in res["lines"]:
+        line.pop("_row", None)
+    return res
 
 
 def _put_together(ocr: OCR, page: tuple, lines: list[tuple[np.ndarray, list[tuple[int, int]]]],
                   reads: dict[int, list], debug: bool, mode: str, only_aksara: bool) -> dict:
     """What one model makes of the lines in reads: model input and output of each piece of a line."""
-    (gray, fx, fy, _), spans_y, down, back = page
+    (_, fx, fy, _), where, down, back = page
     script, seams = ocr.script, _read_seams(ocr, lines, reads) if SCRIPTS[ocr.script].word_spaces else {}
     lines_out, all_lines_text = [], []
     for n in sorted(reads):
-        (y0, y1), (line, spans), read = spans_y[n], lines[n], iter(reads[n])
+        (y0, y1, x0, x1), (line, spans), read = where[n], lines[n], iter(reads[n])
         chunk_out, labels_line, prev_right, xs_line, low = [], [], None, [], {}
         for (cx0, cx1) in spans:
             crop = line[:, cx0:cx1]
@@ -1478,11 +1498,11 @@ def _put_together(ocr: OCR, page: tuple, lines: list[tuple[np.ndarray, list[tupl
                 xs_line.extend(cx0 + to_crop(x) for x in steps)
             else:
                 xs_line.extend([float("nan")] * len(r["labels"]))
-            r["box"] = [cx0, y0, cx1 - cx0, y1 - y0]
+            r["box"] = [x0 + cx0, y0, cx1 - cx0, y1 - y0]
             mask = _ink_mask(crop) if r["labels"] else None
             if mask is not None and mask.any():  # tight box around the ink, for the text layer of the page
                 rows, cols = np.where(mask.any(axis=1))[0], np.where(mask.any(axis=0))[0]
-                r["ink"] = [cx0 + int(cols[0]), y0 + int(rows[0]), int(cols[-1] - cols[0]) + 1, int(rows[-1] - rows[0]) + 1]
+                r["ink"] = [x0 + cx0 + int(cols[0]), y0 + int(rows[0]), int(cols[-1] - cols[0]) + 1, int(rows[-1] - rows[0]) + 1]
             r["text"] = ocr.to_unicode(r["labels"])
             chunk_out.append(r)
         text = ocr.to_unicode(labels_line).strip()
@@ -1492,7 +1512,7 @@ def _put_together(ocr: OCR, page: tuple, lines: list[tuple[np.ndarray, list[tupl
         feats = [(f, n) for f, n in feats if f is not None]
         p_aksara = script_filter.aksara_probability(script, [f for f, _ in feats], [n for _, n in feats],
                                                     ocr.model_dir)
-        out_line = {"box": [0, y0, gray.shape[1], y1 - y0], "text": text, "_p": p_aksara, "_n": len(labels_line), "_row": n,
+        out_line = {"box": [x0, y0, x1 - x0, y1 - y0], "text": text, "_p": p_aksara, "_n": len(labels_line), "_row": n,
                     "aksara": None if p_aksara is None else round(p_aksara, 3),
                     "conf": round(float(np.mean(confs)), 3) if confs else 0.0, "chunks": chunk_out}
         inks = [c["ink"] for c in chunk_out if "ink" in c]
@@ -1505,7 +1525,7 @@ def _put_together(ocr: OCR, page: tuple, lines: list[tuple[np.ndarray, list[tupl
                 cells.pop(0)
             while cells and not cells[-1][0].strip():
                 cells.pop()
-            mids = [min(max(x, ix0), ix1) for _, x, _ in cells]
+            mids = [min(max(x0 + x, ix0), ix1) for _, x, _ in cells]
             for k in range(1, len(mids)):
                 mids[k] = max(mids[k], mids[k - 1])
             edges = [ix0] + [(a + b) / 2 for a, b in zip(mids, mids[1:])] + [ix1]
@@ -1601,14 +1621,14 @@ def mix_scripts(main: dict, *others: dict) -> dict:
     """Pages that mix the scripts (a Sundanese caption under Javanese text, bilingual signs): the page
     goes to the most confident model, and a line goes to another model when that model reads it
     far more confidently (PER_LINE_MARGIN) or when only that model kept it. All runs share the page
-    cleanup and line finding, so lines match by their box."""
-    by_box: dict[tuple, list[dict]] = {}
+    cleanup and line finding, so lines match by their number on the page ("_row")."""
+    by_row: dict[int, list[dict]] = {}
     for other in others:
         for line in other["lines"]:
-            by_box.setdefault(tuple(line["box"][1::2]), []).append({**line, "script": other["script"]})
+            by_row.setdefault(line["_row"], []).append({**line, "script": other["script"]})
     lines, switched = [], 0
     for line in main["lines"]:
-        better = [alt for alt in by_box.pop(tuple(line["box"][1::2]), [])
+        better = [alt for alt in by_row.pop(line["_row"], [])
                   if alt["text"] and alt["conf"] - line["conf"] >= PER_LINE_MARGIN
                   and 2 * _letters(alt["text"]) >= _letters(line["text"])
                   and (alt["aksara"] or 0) >= (line["aksara"] or 0)]
@@ -1619,11 +1639,11 @@ def mix_scripts(main: dict, *others: dict) -> dict:
             lines.append({**line, "script": main["script"]})
     # lines the main model's filters dropped but the other model kept with confidence
     # (a shorter one is nearly always a scrap of Latin text or a picture)
-    left = (max(kept, key=lambda line: line["conf"]) for kept in by_box.values())
+    left = (max(kept, key=lambda line: line["conf"]) for kept in by_row.values())
     extra = [line for line in left if line["conf"] >= 0.75 and _letters(line["text"]) >= MIN_EXTRA_LETTERS]
     if not switched and not extra:
         return main
-    lines = sorted(lines + extra, key=lambda l: l["box"][1])
+    lines = sorted(lines + extra, key=lambda l: l["_row"])
     out = dict(main, lines=lines, text="\n".join(l["text"] for l in lines if l["text"]))
     out["scripts"] = sorted({l["script"] for l in lines if l["text"]})
     return out
@@ -1648,7 +1668,7 @@ def read_page(gray: np.ndarray, script: str, scripts: list[str], set_key: str, m
     cands = run_pipelines(gray, [s for s in SCRIPTS if s in scripts] if script == "auto" else [script], set_key, mode,
                           debug, prep, only_aksara)
     if script != "auto":
-        return cands[0]
+        return _without_rows(cands[0])
     res = next((r for r in cands if r.pop("main", False)), None)
     if res is None:
         scores = script_scores([r["script"] for r in cands], [[(x["conf"], x["text"]) for x in r["lines"]] for r in cands])
@@ -1656,7 +1676,7 @@ def read_page(gray: np.ndarray, script: str, scripts: list[str], set_key: str, m
     res["auto"] = {r["script"]: r["conf"] for r in cands}
     if PER_LINE_SCRIPT:
         res = mix_scripts(res, *(r for r in cands if r is not res))
-    return res
+    return _without_rows(res)
 
 
 def shrink(gray: np.ndarray, scale: float) -> np.ndarray:

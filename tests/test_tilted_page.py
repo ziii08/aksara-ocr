@@ -26,7 +26,7 @@ def photo(img, angle, margin=60):
 def test_lines_of_a_tilted_page_stay_apart(angle):
     (level, *_), spans, _, back = pipeline.clean_page(photo(page(), angle), "auto", pipeline.DEFAULT_PREP)
     # a corner of the table may be left as a strip at the top or bottom; the models drop it
-    text = [(a, b) for a, b in spans if a > 0 and b < level.shape[0]]
+    text = [(a, b) for a, b, _, _ in spans if a > 0 and b < level.shape[0]]
     assert len(text) == 5 and all(b - a < 80 for a, b in text)
     assert (back is None) == (angle == 0)
 
@@ -38,7 +38,7 @@ def test_tilt_is_measured_and_points_go_back():
     middle = (spans[2][0] + spans[2][1]) / 2  # the third of five lines runs through the middle of the page
     x, y = back @ (level.shape[1] / 2, middle, 1.0)
     want = pipeline.clean_page(photo(page(), 0), "auto", pipeline.DEFAULT_PREP)
-    assert abs(y + fy - (sum(want[1][2]) / 2 + want[0][2])) < 12
+    assert abs(y + fy - (sum(want[1][2][:2]) / 2 + want[0][2])) < 12
 
 
 def test_level_or_small_images_are_not_turned():
