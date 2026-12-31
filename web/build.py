@@ -68,7 +68,8 @@ def build(out: Path, key: str, receiver: str) -> None:
         shutil.copy(HERE / name, out / name)
     shutil.copytree(ROOT / "lens" / "examples", out / "examples", ignore=shutil.ignore_patterns("*.md"))
     shutil.copy(HERE / "SPACE.md", out / "README.md")
-    shutil.copy(ROOT / "LICENSE", out / "LICENSE")
+    for name in ("LICENSE", "NOTICE"):
+        shutil.copy(ROOT / name, out / name)
     with zipfile.ZipFile(out / "code.zip", "w", zipfile.ZIP_DEFLATED) as z:
         for path in sorted((ROOT / "aksara_ocr").glob("*")):
             if path.suffix in (".py", ".json"):
