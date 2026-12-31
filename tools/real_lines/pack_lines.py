@@ -3,7 +3,8 @@
 
 - drops every line whose text also occurs in the NusaAksara test set (consonant skeleton, any
   shared 10-letter run), and whole books in which more than 3% of the lines do
-- val = complete books that never appear in training, so val measures unseen type and paper
+- val = complete books that never appear in training, so val measures unseen type and paper; training
+  lines with the same text as a val line, from another book, are dropped
 """
 import argparse
 import collections
@@ -20,10 +21,11 @@ import numpy as np
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path[:0] = [str(ROOT / "tools" / "real_lines")]
-from build_text_corpus import leaks, test_grams  # noqa: E402
+from build_text_corpus import GRAM, SOURCES, leaks, skeleton, test_grams  # noqa: E402
 
 LINES, OUT = ROOT / ".cache/wikisource/lines", ROOT / "data/jawa/real_lines"
 VAL_PER_BOOK = 150
+LETTERS = SOURCES["jawa"]["letters"]
 
 
 def drop_rules(png: bytes) -> bytes:
@@ -43,6 +45,15 @@ def drop_rules(png: bytes) -> bytes:
     return cv2.imencode(".png", g, [cv2.IMWRITE_PNG_BILEVEL, 1, cv2.IMWRITE_PNG_COMPRESSION, 9])[1].tobytes()
 
 
+def without_twins(train: list[dict], val: list[dict]) -> list[dict]:
+    """The training lines that share no run of GRAM letters with a validation line: two books may print the same text."""
+    grams = set()
+    for r in val:
+        s = skeleton(r["text"], LETTERS)
+        grams.update(s[i:i + GRAM] for i in range(len(s) - GRAM + 1))
+    return [r for r in train if not leaks(r["text"], grams, LETTERS)]
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("val_books", nargs="?", default="", help="comma-separated book ids for validation")
@@ -56,7 +67,7 @@ def main():
     keep_val = None if a.new_val or not old_val.exists() else \
         [json.loads(l)["file"] for l in old_val.read_text(encoding="utf-8").splitlines() if l.strip()]
     books = json.loads((ROOT / ".cache/wikisource/pages/books.json").read_text())
-    grams, rnd = test_grams(), random.Random(3)
+    grams, rnd = test_grams("jawa", LETTERS), random.Random(3)
     rows, bad = collections.defaultdict(list), collections.Counter()
     seen: dict[str, str] = {}
     dup = 0
@@ -71,7 +82,7 @@ def main():
                 continue
             seen[r["file"]] = r["text"]
             b = r["file"].split("/")[0]
-            if leaks(r["text"], grams):
+            if leaks(r["text"], grams, LETTERS):
                 bad[b] += 1
             else:
                 rows[b].append(r)
@@ -90,6 +101,9 @@ def main():
             out[use] += [{"file": r["file"], "text": r["text"]} for r in rs[:n]]
     if keep_val is not None and len(out["val"]) != len(keep_val):
         sys.exit(f"kept {len(out['val'])} of the {len(keep_val)} validation lines: are the val books in the cache?")
+    apart = without_twins(out["train"], out["val"])
+    print(f"training lines with text of a validation line dropped: {len(out['train']) - len(apart)}")
+    out["train"] = apart
     OUT.mkdir(parents=True, exist_ok=True)
     (OUT / "images.tar").unlink(missing_ok=True)  # may be a link to a released archive: never write through it
     with tarfile.open(OUT / "images.tar", "w") as tar:
