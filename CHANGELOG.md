@@ -6,6 +6,10 @@ versions follow [Semantic Versioning](https://semver.org/) for the code and the 
 
 ## [Unreleased]
 
+## [3.2.0] - 2026-12-31
+
+The models are those of 3.1.0.
+
 ### Added
 - Text in two or more columns is read one column after the other, also below a heading over the whole width. Tables,
   numbered lines and letter charts are still read across. 24 rendered pages in three scripts: 34 -> 98% of the characters.
@@ -290,7 +294,9 @@ The V2.5 model weights are published with this release under Apache-2.0.
 
 \* with the V2.4 page pipeline.
 
-[Unreleased]: https://github.com/ziii08/aksara-ocr/compare/v3.0.0...HEAD
+[Unreleased]: https://github.com/ziii08/aksara-ocr/compare/v3.2.0...HEAD
+[3.2.0]: https://github.com/ziii08/aksara-ocr/compare/v3.1.0...v3.2.0
+[3.1.0]: https://github.com/ziii08/aksara-ocr/compare/v3.0.0...v3.1.0
 [3.0.0]: https://github.com/ziii08/aksara-ocr/compare/v2.12.0...v3.0.0
 [2.12.0]: https://github.com/ziii08/aksara-ocr/compare/v2.11.0...v2.12.0
 [2.11.0]: https://github.com/ziii08/aksara-ocr/compare/v2.10.0...v2.11.0
