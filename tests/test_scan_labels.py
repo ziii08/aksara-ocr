@@ -38,6 +38,27 @@ def test_corrections_are_applied_and_unsure_lines_left_out(tmp_path):
     assert scan_labels.load(tmp_path, "val", corrected=False) == rows
 
 
+def test_pages_with_the_text_of_a_training_book_are_not_used(tmp_path):
+    rows = [{"file": f"b/b_{page}_01.png", "text": "ꦲꦤ"} for page in (7, 8, 70)]
+    (tmp_path / "val.jsonl").write_text("".join(json.dumps(r) + "\n" for r in rows))
+    (tmp_path / "val_left_out.json").write_text(json.dumps({"b/b_7_": "why", "b/b_8_": "why"}))
+    assert scan_labels.load(tmp_path, "val") == scan_labels.load(tmp_path, "val", corrected=False) == rows[2:]
+
+
+def test_development_text_is_not_training_text():
+    sys.path.insert(0, str(ROOT / "tools" / "real_lines"))
+    pytest.importorskip("cv2")
+    from pack_lines import LETTERS, leaks, without_twins
+
+    folder = ROOT / "data" / "jawa" / "real_lines"
+    train, val = scan_labels.load(folder, "train"), scan_labels.load(folder, "val")
+    assert len(train) - len(without_twins(train, val)) <= 5  # five common phrases of ten letters
+    line = "ꦲꦤꦕꦫꦏꦢꦠꦱꦮꦭꦥꦝꦗꦪꦚ"
+    assert without_twins([{"text": line[3:]}, {"text": line[5:]}], [{"text": line}]) == []
+    assert without_twins([{"text": line[6:]}], [{"text": line}]) == [{"text": line[6:]}]
+    assert not leaks(line, set(), LETTERS)
+
+
 def test_published_corrections_match_their_labels():
     folder = ROOT / "data" / "jawa" / "real_lines"
     for path in folder.glob("*_corrections.jsonl"):

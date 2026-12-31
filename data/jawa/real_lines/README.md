@@ -16,6 +16,7 @@ validation lines.
   (`tools/label_review.py`, by an AI assistant, and by the maintainer where it could not decide); lines marked `unsure` hold
   a place nobody could read and are not used. `aksara_ocr.scan_labels.load` applies the corrections;
   `val.jsonl` itself stays as the volunteers wrote it
+- `val_left_out.json`: two validation pages whose text a training book prints as well; they are not used
 - `train_corrections.jsonl`: labels corrected without a person looking at each one, where V2.5 and V2.6
   agree against the transcription (`tools/clean_labels.py apply --min-gain 4 --max-cost 0.5`): 9,068 lines
   corrected, 212 left out because the text does not fit the picture. On the checked validation lines

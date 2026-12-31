@@ -87,7 +87,7 @@ def main() -> None:
         raise SystemExit(f"need {data} and {source} (python tools/fetch_models.py --real-lines)")
     pipeline.ORTHO_DECODE = not a.no_ortho
     truth = scan_labels.load(data.parent, data.stem, not a.original_labels)
-    unsure = len(scan_labels.read_jsonl(data)) - len(truth)
+    left_out = len(scan_labels.read_jsonl(data)) - len(truth)
     if a.limit:
         truth = truth[: a.limit]
     text = {t["file"]: t["text"] for t in truth}
@@ -112,7 +112,7 @@ def main() -> None:
     lines = [f"# Dev eval: {a.script}, {data.relative_to(ROOT) if data.is_relative_to(ROOT) else data}, model set {a.set}, "
              f"orthography decoding {'off' if a.no_ortho else 'on'}",
              "", f"images: {len(rows)} of {len(text)} from {len({book_of(r['file']) for r in rows})} books, "
-             f"{time.time() - t0:.0f} s" + (f"; {unsure} lines with an unreadable place left out" if unsure else ""), "",
+             f"{time.time() - t0:.0f} s" + (f"; {left_out} lines left out: an unreadable place, or text that is in the training data" if left_out else ""), "",
              f"- chars: **{tot['chars']:.2f}%** ({tot['edits']} edits / {tot['n']})",
              f"- exact: **{tot['exact']:.1f}%**",
              f"- letters (no punctuation): chars {tot['letters_chars']:.2f}%, exact {tot['letters_exact']:.1f}%",
