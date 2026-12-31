@@ -8,6 +8,9 @@ the lines that differ, so every change can be seen and undone:
 
 Validation corrections are made by eye (tools/label_review.py), training corrections by two models
 that agree (tools/clean_labels.py).
+
+`<split>_left_out.json` maps the start of file names to the reason why those lines are not used at all: pages whose text
+a training book prints as well say little about new text.
 """
 from __future__ import annotations
 
@@ -20,8 +23,11 @@ def read_jsonl(path: Path) -> list[dict]:
 
 
 def load(folder: Path, split: str, corrected: bool = True) -> list[dict]:
-    """Rows of one split; with `corrected`, the corrections applied and the unsure lines left out."""
-    rows = read_jsonl(folder / f"{split}.jsonl")
+    """Rows of one split; with `corrected`, the corrections applied and the unsure lines left out.
+    The pages of <split>_left_out.json are missing either way."""
+    left_out = folder / f"{split}_left_out.json"
+    pages = tuple(json.loads(left_out.read_text(encoding="utf-8"))) if left_out.exists() else ()
+    rows = [r for r in read_jsonl(folder / f"{split}.jsonl") if not r["file"].startswith(pages)]
     patch = folder / f"{split}_corrections.jsonl"
     if not corrected or not patch.exists():
         return rows
