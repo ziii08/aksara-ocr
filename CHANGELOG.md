@@ -6,6 +6,24 @@ versions follow [Semantic Versioning](https://semver.org/) for the code and the 
 
 ## [Unreleased]
 
+### Added
+- Text in two or more columns is read one column after the other, also below a heading over the whole width. Tables,
+  numbered lines and letter charts are still read across. 24 rendered pages in three scripts: 34 -> 98% of the characters.
+- Text photographed from the side, with no edge of the paper in the picture, is laid flat before it is read (`text_plane`).
+  42 slanted lines of an outside test: 71 -> 97%. Only used when clearly more can be read that way.
+- `val_left_out.json`: development lines that are not used because a training book prints the same text.
+
+### Changed
+- Development set: 543 lines instead of 570 (98.98 / 73.3 with the 3.0 model, before 99.03 / 74.4). Two pages had the same
+  text as a training book.
+- `letter_order.json` is counted without the validation works, as its script said; script "auto" chooses the same
+  (351 of 360).
+
+### Fixed
+- `tools/real_lines/pack_lines.py` no longer ran after the Balinese text was added; it now also drops training lines with
+  the text of a validation line.
+- The browser version ships the NOTICE file.
+
 ## [3.1.0] - 2026-12-31
 
 The Javanese and Sundanese models are those of 3.0.0.

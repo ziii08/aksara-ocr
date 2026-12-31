@@ -56,10 +56,11 @@ By kind of document (`eval/nusaaksara_groups.json`, judged by eye per document):
 
 More than half of the Javanese test lines are handwritten, which the models are not trained for.
 Development set (600 lines from 4 scanned Javanese books, not NusaAksara, `eval/dev_eval.py`):
-99.03% chars, 74.4% exact on the 570 lines whose label could be checked. The labels are the volunteers'
+98.98% chars, 73.3% exact on 543 lines: 30 have a place nobody could read, and two pages (27 lines) are left out because a
+training book prints the same text (with them: 99.03% / 74.4%). The labels are the volunteers'
 transcription corrected by a blind review against the scan (`tools/label_review.py`): an AI assistant judged
 656 places, the maintainer the 97 it could not decide. Neither is a Javanese philologist, and errors that the
-label and both models share are not found this way. 30 lines with an unreadable place are left out. On the
+label and both models share are not found this way. On the
 uncorrected labels V2.5 scores 95.65% / 36.2%, mostly because the transcription misses commas and medials
 the scan shows.
 
@@ -75,7 +76,9 @@ Small and blurred print (`eval/small_print.py`, lines 32 px high): out of focus 
 
 ## Known limits
 
-- **Jawa has no space or Latin punctuation class**: spaces in a Javanese text are not returned,
+- The confidence of a line says how sure the model is of its letters, not how likely the whole line is right: on
+  unusual fonts and slanted photos it can be high and wrong.
+- **Jawa and Bali have no space or Latin punctuation class**: spaces in such a text are not returned (Sunda has them),
   so "literal" exact is lower than "exact" (24.5% vs 28.3%).
 - Old prints draw dha like ꦣ; NusaAksara transcribes it ꦝ and the model reads what it sees
   (~128 such errors; Lens has a "dha spelling" option that rewrites ꦣ→ꦝ).
@@ -83,6 +86,7 @@ Small and blurred print (`eval/small_print.py`, lines 32 px high): out of focus 
   and quotes.
 - **Bali was only trained on rendered text.** The digits ᭒ ᭓ ᭖ and the letters ᬍ ᬑ ᬏ look the same; only their neighbours tell
   them apart. Photos of signs and lontar were not measured.
+- Columns of text are read one after the other, tables row by row; a page that mixes both may be read in the wrong order.
 - Printed text only; handwriting, manuscripts (lontar, pegon) and decorative lettering were not
   trained.
 - With `script="auto"` a few NusaAksara images are not entirely read in their own script: Jawa 92.70 -> 92.65%, Sunda
