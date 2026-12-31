@@ -85,7 +85,7 @@ def once(f):
 
 
 for name in ("decode_image", "shrink", "find_page", "lay_flat", "text_outside", "clean_page", "_ink_points",
-             "text_direction", "turn_to_text"):
+             "text_direction", "turn_to_text", "text_plane", "lay_text_flat"):
     setattr(pipeline, name, once(getattr(pipeline, name)))
 
 
