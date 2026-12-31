@@ -6,6 +6,10 @@ versions follow [Semantic Versioning](https://semver.org/) for the code and the 
 
 ## [Unreleased]
 
+## [3.2.1] - 2026-12-31
+
+The models are those of 3.1.0.
+
 ### Fixed
 - When the first download of the models was stopped halfway, `aksara-ocr photo.jpg` went on with the models that were there
   and could print nothing at all. It now fetches the missing files first.
@@ -298,7 +302,8 @@ The V2.5 model weights are published with this release under Apache-2.0.
 
 \* with the V2.4 page pipeline.
 
-[Unreleased]: https://github.com/ziii08/aksara-ocr/compare/v3.2.0...HEAD
+[Unreleased]: https://github.com/ziii08/aksara-ocr/compare/v3.2.1...HEAD
+[3.2.1]: https://github.com/ziii08/aksara-ocr/compare/v3.2.0...v3.2.1
 [3.2.0]: https://github.com/ziii08/aksara-ocr/compare/v3.1.0...v3.2.0
 [3.1.0]: https://github.com/ziii08/aksara-ocr/compare/v3.0.0...v3.1.0
 [3.0.0]: https://github.com/ziii08/aksara-ocr/compare/v2.12.0...v3.0.0

@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "aksara-ocr"
-version = "3.2.0"
+version = "3.2.1"
 description = "Open-source OCR for Javanese (Hanacaraka), Sundanese and Balinese script: CRNN+CTC models, training pipeline and the Aksara Lens web app"
 readme = "README.md"
 license = "Apache-2.0"
