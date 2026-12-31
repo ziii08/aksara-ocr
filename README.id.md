@@ -44,7 +44,7 @@ di baris kedua tanda titik (꧉) terbaca dua kali.
 
 Model dilatih untuk teks cetakan; tulisan tangan tetap dibaca tapi belum jadi sasaran. Semua 809
 baris Jawa: 92,7% / 28,3%. Label Sunda sering tidak menulis tanda baca yang tercetak; hurufnya saja
-97,9% benar. Pada 570 baris scan buku Jawa lain yang labelnya sudah dicek (data dev): 99,0% / 74,4%.
+97,9% benar. Pada 543 baris scan buku Jawa lain yang labelnya sudah dicek (data dev): 99,0% / 73,3%.
 
 ## Mulai cepat
 

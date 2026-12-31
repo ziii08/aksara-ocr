@@ -45,7 +45,7 @@ in the second the full stop (꧉) comes out twice.
 The models are trained for printed text; handwriting is read but not targeted yet. All 809 Javanese
 lines: 92.7% / 28.3%. The Balinese lines are
 long, 49 characters on average, so fewer of them are free of any error. Sundanese labels often leave out printed punctuation; the letters alone are
-97.9% correct. On 570 checked lines of other scanned Javanese books (development set): 99.0% / 74.4%.
+97.9% correct. On 543 checked lines of other scanned Javanese books (development set): 99.0% / 73.3%.
 
 General-purpose models do far worse on these scripts: in the NusaAksara paper GPT-4o, Gemini 1.5
 Flash and PP-OCRv3 have character error rates above 100%.

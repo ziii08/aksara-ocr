@@ -7,6 +7,9 @@ and 823 Sundanese line images from real documents with Unicode transcriptions. *
 non-commercial: we use it only to measure, never to train, tune thresholds on, build language
 models from, or redistribute.** 7 lines transcribed in Latin are left out.
 
+It is not a test nobody has looked at: the list of letters read wrong here showed what the training text lacked (é and
+pepet in V2.3, for example), and every release was measured on it. Expect new documents to be somewhat harder.
+
 ```bash
 python eval/fetch_nusaaksara.py                 # once, into data/nusaaksara/ (git-ignored)
 python eval/lens_eval.py --script jawa --tag v25
@@ -40,10 +43,13 @@ python eval/dev_eval.py --script jawa --tag v25                    # needs fetch
 python eval/dev_eval.py --script jawa --tag new --compare outputs/dev_eval/v25_jawa
 ```
 
-The 600 validation lines of `data/jawa/real_lines/` (4 scanned books that are not in the training
-set, 98.79% chars with V2.5) run through the same pipeline, with the same metrics and a bootstrap
+The validation lines of `data/jawa/real_lines/` (600 of 4 scanned books that are not in the training
+set; 543 are used: 98.98% / 73.3% with V3.0, 98.73% / 69.2% with V2.5) run through the same pipeline, with the same metrics and a bootstrap
 resampled by book. Choose between variants (thresholds, decoder settings, checkpoints) here, then
-report NusaAksara once. There is no Sundanese real-document development set yet; use the stress test
+report NusaAksara once. 30 lines have a place nobody could read. Pages 7 and 8 of one book (27 more lines) print the same
+text as a training book and are left out since 2026-12-31 (`val_left_out.json`); tables below that say 570 lines still
+have them. The validation text of the rendered lines is less strict: long NusaX sentences were cut into pieces before
+the split, so most of its pieces come from a sentence of which another piece is in training. There is no Sundanese real-document development set yet; use the stress test
 on unseen fonts.
 
 ## Synthetic stress test
