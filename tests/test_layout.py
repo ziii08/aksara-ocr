@@ -16,7 +16,7 @@ def page(lines=16, w=900, h=1200, bend=0.0):
 
 
 def spans(img):
-    return pipeline.clean_page(img, "auto", pipeline.DEFAULT_PREP)[1]
+    return [s[:2] for s in pipeline.clean_page(img, "auto", pipeline.DEFAULT_PREP)[1]]
 
 
 def framed(gap=None):

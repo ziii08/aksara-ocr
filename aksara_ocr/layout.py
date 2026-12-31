@@ -184,6 +184,103 @@ def _bend_step(level: np.ndarray, edges: np.ndarray, middle: np.ndarray) -> tupl
     return step, float((np.abs(a @ step - b) < 1.5).mean())
 
 
+COLUMN, NARROW, FILLED = 8.0, 0.3, 0.75  # see blocks(): letter heights, share of the wider column, share of a line
+GUTTER = {2: 3.0, 3: 2.2, 4: 1.6}  # lines beside a gutter (or more): its least width in letter heights
+FLUSH = 0.7  # ... of which this much is enough when the lines to the right all start at the same place
+
+
+def _starts(ink: np.ndarray, body: float) -> list[int]:
+    """Where the lines of text begin that are long enough for a column, with letters nearly all along: numbers and
+    words far apart are the cells of a table, which is read across. Marks above or below the letters have rows of
+    their own in clear print; they are no lines."""
+    on = np.flatnonzero(np.diff(np.concatenate([[0], (ink.sum(axis=1) > 0.3).astype(np.int8), [0]])))
+    starts, last = [], -np.inf
+    for a, b in zip(on[::2], on[1::2]):
+        xs = np.flatnonzero(ink[a:b].max(axis=0) > 0.3)
+        if b - a < 0.7 * body or not xs.size or xs[-1] - xs[0] < COLUMN * body:
+            continue
+        gaps = np.diff(xs) - 1
+        if gaps[gaps > 1.5 * body].sum() > (1 - FILLED) * (xs[-1] - xs[0]):
+            continue
+        if (a + b) / 2 - last >= 2 * body:
+            starts.append(int(xs[0]))
+            last = (a + b) / 2
+    return starts
+
+
+def _gutter(ink: np.ndarray, body: float) -> tuple[int, int, int, int] | None:
+    """The tallest empty strip (left, right, top, bottom) with lines of text on both sides. Two lines may have
+    wide spaces above each other by chance: the fewer lines beside it, the wider it must be."""
+    h, w = ink.shape
+    wide = max(3, round(FLUSH * min(GUTTER.values()) * body))
+    if w < 2 * COLUMN * body:
+        return None
+    empty = cv2.erode((ink < 0.1).astype(np.uint8), np.ones((1, wide), np.uint8), borderValue=0)
+    run, best, end = np.zeros(w, int), np.zeros(w, int), np.zeros(w, int)
+    for y in range(h):
+        run = (run + 1) * empty[y]
+        longer = run > best
+        best[longer], end[longer] = run[longer], y + 1
+    tried: list[tuple[int, int]] = []
+    for x in np.argsort(-best, kind="stable"):
+        a, b = int(end[x] - best[x]), int(end[x])
+        if b - a < 3 * body or len(tried) > 12:
+            return None
+        if any(abs(x - u) < wide and abs(a - v) < body for u, v in tried):
+            continue
+        tried.append((int(x), a))
+        left, right = ink[a:b, :x], ink[a:b, x:]
+        starts = _starts(right, body)
+        lines = min(len(_starts(left, body)), len(starts))
+        if lines < min(GUTTER):
+            continue
+        xs, us = np.flatnonzero(left.max(axis=0) > 0.3), np.flatnonzero(right.max(axis=0) > 0.3)
+        x0, x1 = int(xs[-1]) + 1, int(x + us[0])
+        widths = int(xs[-1] - xs[0]), int(us[-1] - us[0])
+        if min(widths) >= NARROW * max(widths) and \
+                x1 - x0 >= GUTTER[min(lines, max(GUTTER))] * body * (FLUSH if np.ptp(starts) < 0.5 * body else 1):
+            return x0, x1, a, b
+    return None
+
+
+def blocks(ink: np.ndarray, body: float) -> list[tuple[int, int, int, int]] | None:
+    """Blocks of text (left, right, top, bottom) in reading order, for a page set in columns: what is above the
+    columns, each column from left to right, what is below. None for any other page, also when a strip would
+    cut off a part too narrow for lines of text: the numbers of a list, or the cells of a letter chart, are
+    read across. ink: small copy, 0..1; body = letter height."""
+    if body < 3:
+        return None
+    found = _blocks(ink, body, 0)
+    return found if found and len(found) > 1 else None
+
+
+def _blocks(ink: np.ndarray, body: float, depth: int) -> list[tuple[int, int, int, int]] | None:
+    h, w = ink.shape
+    cut = _gutter(ink, body) if depth < 4 else None
+    if cut is None:
+        return [(0, w, 0, h)]
+    left, right, a, b = cut
+    middle, out = (left + right) // 2, []
+    across = ink.sum(axis=1)
+    if a > 0:  # the emptiest row between the text above and the columns
+        a += int(np.argmin(across[a:a + max(1, round(body))]))
+    if b < h:
+        first = max(a + 1, b - max(1, round(body)))
+        b = first + int(np.argmin(across[first:b]))
+    for x0, x1, y0, y1 in ((0, w, 0, a), (0, middle, a, b), (middle, w, a, b), (0, w, b, h)):
+        part = ink[y0:y1, x0:x1]
+        if not part.size or part.sum() < 0.1 * body * body:
+            continue
+        xs = np.flatnonzero(part.sum(axis=0) > 0.1)
+        if y0 == a and (xs.size == 0 or xs[-1] - xs[0] < COLUMN * body):
+            return None
+        inner = _blocks(part, body, depth + 1)
+        if inner is None:
+            return None
+        out += [(x0 + u, x0 + v, y0 + t, y0 + s) for u, v, t, s in inner]
+    return out
+
+
 RULING = 6  # this many parallel lines at even distances are ruled paper
 
 
