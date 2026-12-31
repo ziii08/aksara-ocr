@@ -108,3 +108,29 @@ def test_a_set_lands_where_the_package_looks(server, tmp_path, monkeypatch):
         assert (found["label"], found["scripts"]) == ("T", ["jawa"])
     finally:
         models.model_sets.cache_clear()
+
+
+def test_a_stopped_download_is_finished_before_reading(tmp_path, monkeypatch):
+    from aksara_ocr import __main__ as command
+
+    monkeypatch.setattr(models, "ROOT", tmp_path / "site-packages")
+    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
+    monkeypatch.delenv("AKSARA_MODELS", raising=False)
+    monkeypatch.setattr(models.os, "name", "posix")
+    monkeypatch.chdir(tmp_path)
+    folder = tmp_path / "cache" / "aksara-ocr" / "models" / fm.DEFAULT
+    assert not fm.interrupted()  # nothing there yet: the usual first download
+    folder.mkdir(parents=True)
+    for name in ("aksara_bali_ocr.tflite", "labels_bali.json", "aksara_jawa_ocr.tflite"):
+        (folder / name).write_bytes(b"x")
+    asked = []
+    monkeypatch.setattr(fm, "fetch_set", lambda *a: asked.append(a))  # returns None: stop before reading
+    monkeypatch.setattr("sys.argv", ["aksara-ocr", "photo.jpg"])
+    models.model_sets.cache_clear()
+    try:
+        assert models.model_sets()[fm.DEFAULT]["scripts"] == ["bali"]  # looks usable, but two scripts are missing
+        assert command.main() == 1 and asked == [()]
+        (folder / "info.json").write_text("{}")
+        assert not fm.interrupted()
+    finally:
+        models.model_sets.cache_clear()
