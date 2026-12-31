@@ -12,6 +12,7 @@ import argparse
 import hashlib
 import http.client
 import json
+import os
 import sys
 import time
 import urllib.error
@@ -170,6 +171,12 @@ def fetch(tag: str, name: str, digest: str, dest: Path) -> bool:
         return False
     tmp.replace(dest)
     return True
+
+
+def interrupted(key: str = DEFAULT) -> bool:
+    """Was the download of this set stopped before its last file? info.json is written when all files are there."""
+    folder = data_home() / "models" / key
+    return not os.environ.get("AKSARA_MODELS") and folder.is_dir() and not (folder / "info.json").exists()
 
 
 def fetch_set(key: str = DEFAULT) -> bool:

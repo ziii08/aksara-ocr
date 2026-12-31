@@ -6,6 +6,10 @@ versions follow [Semantic Versioning](https://semver.org/) for the code and the 
 
 ## [Unreleased]
 
+### Fixed
+- When the first download of the models was stopped halfway, `aksara-ocr photo.jpg` went on with the models that were there
+  and could print nothing at all. It now fetches the missing files first.
+
 ## [3.2.0] - 2026-12-31
 
 The models are those of 3.1.0.

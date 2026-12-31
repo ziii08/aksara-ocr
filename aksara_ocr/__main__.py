@@ -22,9 +22,9 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--all-text", action="store_true", help="keep lines that look like Latin/other text")
     ap.add_argument("--json", action="store_true", help="print the full result (lines, boxes, confidences) as JSON")
     ap.add_argument("--list-sets", action="store_true", help="list the model sets found and exit")
-    ap.add_argument("--download", action="store_true", help="download the released models (11 MB) and exit if no image is given")
+    ap.add_argument("--download", action="store_true", help="download the released models (16 MB) and exit if no image is given")
     a = ap.parse_args(argv)
-    if a.download or (a.images and not available_sets()):
+    if a.download or (a.images and (not available_sets() or not a.set and download.interrupted())):
         if not download.fetch_set():
             return 1
         if not a.images and not a.list_sets:
