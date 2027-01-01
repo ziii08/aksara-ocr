@@ -27,7 +27,8 @@ finds the lines on a photo, screenshot or scan, cleans the page and decides betw
   `tools/convert_legacy_fonts.py`) plus copies of ten of these with the other printed shape of ja
   (`tools/make_font_variants.py`), about 20% of them held out for validation (data/fonts/README.md). Only 10 are
   redistributable; the others were used locally, five of the Sundanese ones with the written permission of their author,
-  Rizal Budi Leksono.
+  Rizal Budi Leksono. The Javanese font SATATAGAMA, one of those held out, is used with the written permission of
+  Satatagama Studio.
 - Jawa scans: 48,289 lines, a fifth of their labels corrected automatically (`tools/clean_labels.py`), from public-domain books (Wikimedia Commons) with Wikisource
   transcriptions; 4 more books for validation (data/jawa/real_lines/README.md).
 - Bali: rendered lines only, in six open fonts (a seventh is held out), 148,739 lines of which 28,739 are Javanese or

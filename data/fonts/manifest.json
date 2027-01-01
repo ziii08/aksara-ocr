@@ -285,6 +285,7 @@
       "file": "jawa/Satatagama.ttf",
       "redistributable": false,
       "license": "all rights reserved",
+      "permission": "Satatagama Studio, in writing, 2027-01-01: may be used to train the OCR models",
       "used_for_training": true,
       "source": null,
       "sha256": "a3425dec8684b3f2ad92d92ee235ed54d659b1bba9c2b8236411ffd9e6bb5736",
