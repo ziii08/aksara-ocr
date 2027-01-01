@@ -34,6 +34,10 @@ their authors.
 Carangcang Tihang Kuna, Caringin, Gede Pangrango and Hanjuang to develop these OCR models. The permission is for this
 project; the font files are not in this repository, so ask the author before you use them.
 
+**With thanks to Satatagama Studio**, who gave written permission (1 January 2027) to use the Javanese font
+**SATATAGAMA** for these OCR models. The font names Apri Nugroho and Bagus Satatagama as its designers. So far it
+is a test font: no released model was trained on it. The file is not in this repository either.
+
 The released models were also trained with 30 more fonts whose licenses do not allow us to
 share them (all rights reserved, freeware without a redistribution grant, CC BY-NC-ND).
 [`manifest.json`](manifest.json) lists every font with its SHA-256, the copyright and license
